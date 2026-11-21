@@ -25,3 +25,7 @@
 - Also during the break, with the user's yes: bass (Ch 9) send tap to every ear pair (`/ch/09/mix/01|03|05|07/type`) PRE (3) → `<-EQ` (1), so the PA EQ and compressor no longer reach the in-ears. The tap is per bus pair (stored on the odd bus). Undo = set back to 3. Bassist = Ear Jedi (Bus 3).
 - In-ears in use tonight: Ear Pi (Bus/Out 2), Ear Jedi (3), Ear Kaopun (4), Ear Vocal (6). With the user's yes, all four now have the same limiter as Kaopun: comp 100:1, threshold -7 dB, attack/release unchanged (Jedi and Vocal were off at 3:1/0 dB; Pi was on at 0 dB).
 - If `scan` finds nothing but X32-Edit connects, allow Python through Windows Firewall or pass `--ip` directly.
+
+## Phone/tablet mixing apps (2026-11-21)
+- X32-Mix (iPad) is no longer in the App Store, hence `webmix.py` (D-008).
+- Mixing Station (iOS/Android/desktop, paid, supports X32): its Pro edition can restrict a device to chosen mix buses ("permissions" on the connection screen), for personal in-ear mixing. Source: a ProSoundWeb forum thread and a Mixing Station Pro manual found by web search; not tried here.
