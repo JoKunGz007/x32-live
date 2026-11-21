@@ -20,4 +20,6 @@
 - `scan --subnet 192.168.50`, `status`, `meters` and `watch` all work against the real desk. `watch` showed an iPad mute (Ch 13) as one line.
 - Meter layout (`/meters/1`, first 32 values = input channels) looks right: Ch 1–16 sit at the analog noise floor, 17–32 at -128. Not yet confirmed with a real signal on a known channel.
 - Output routing in this scene: Out 1–6 = Bus 1–6, Out 7/8 = Matrix 1/2 (stereo-linked, fed from Main LR, so Out 7 = L, Out 8 = R), Out 9–16 = Bus 9–16 / Matrix, Aux out 1/2 = Bus 7/8. Read with plain `/outputs/main/NN/src` queries (src index: 0 Off, 1–3 Main L/R/M, 4–19 Bus 1–16, 20–25 Matrix 1–6).
+- Meters `/meters/2` (49 values): 0–15 Bus 1–16, 16–21 Matrix 1–6, 22–23 Main L/R, 24 Mono, then gain-reduction values. Matches the desk (Matrix 1/2 = Main L/R, Bus 16 silent).
+- Changes made from the laptop during the show, each with the user's yes (2026-11-21): DCA 7 fader 0 dB, named "Guitar", Ch 10 GT and Ch 13 Gt2 added to it (`/ch/NN/grp/dca` 10 → 74, still on DCA 2 and 4). GT/Gt2 are one stereo guitar (L/R); its right output arrives ~7 dB weaker, evened out with faders (GT +3, Gt2 +10). Not saved to a scene yet.
 - If `scan` finds nothing but X32-Edit connects, allow Python through Windows Firewall or pass `--ip` directly.
