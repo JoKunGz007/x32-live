@@ -8,6 +8,7 @@ _Supersede an entry by adding a new one that references it; never edit old entri
 - D-003 — 2026-11-21 — Meters read from `/meters/1`, first 32 values = inputs (unverified)
 - D-004 — 2026-11-21 — Repo stays local; no GitHub remote without asking
 - D-005 — 2026-11-21 — X32-Edit is the control app; x32peek only observes
+- D-006 — 2026-11-21 — "Same picture" through `watch` on the desk, not by scripting X32-Edit
 
 ## D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
 Status: accepted
@@ -37,3 +38,9 @@ Status: accepted
 Decision: The user mixes in Behringer X32-Edit (4.4, for firmware 4.x) or on the desk itself. x32peek talks to the desk directly, not to X32-Edit, so Claude can see the desk's state for troubleshooting. Both can be connected at the same time, because the X32 accepts several network clients.
 Rationale: X32-Edit has no scripting interface. Testing x32peek needs the desk, not X32-Edit.
 Evidence: `README.md`; `NOTES.md` § X32-Edit download
+
+## D-006 — 2026-11-21 — "Same picture" through `watch` on the desk, not by scripting X32-Edit
+Status: accepted
+Decision: To see what the user sees in X32-Edit, `x32peek.py watch` subscribes to the desk with `/xremote` and prints each change in plain words. Claude doesn't drive or screen-read X32-Edit.
+Rationale: X32-Edit has no scripting hook, and its state is the desk's state. `/xremote` is a listen-only subscription and changes nothing. The user chose watch mode first, with a practice fake desk later (PLAN § Next).
+Evidence: `x32peek.py` `cmd_watch`, `describe`; `tests/test_x32peek.py` `test_watch`

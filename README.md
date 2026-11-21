@@ -7,6 +7,7 @@ Tools and notes for running live sound on a Behringer X32 from a Windows laptop.
   - `python x32peek.py --ip <desk-ip> status`: names, faders, mutes, sources for ch 1-32, aux, buses, DCAs, main.
   - `python x32peek.py --ip <desk-ip> ch 5`: one channel (source, gain, phantom, low cut, fader, pan, DCAs, bus sends).
   - `python x32peek.py --ip <desk-ip> meters`: live input levels (Ctrl+C to stop).
+  - `python x32peek.py --ip <desk-ip> watch`: prints each change as it happens, from the desk, X32-Edit or a tablet ("Ch 03 (Vox 3) MUTED"). It only listens (Ctrl+C to stop; `--all` also shows desk screen noise).
   - The only write is `set <address> <i|f|s> <value>`, which refuses without `--allow-write`. During a show, use it only after the person running the show says yes to that one change.
   - Tests (offline, fake desk on 127.0.0.1): `python -m unittest discover -s tests -v`. Not yet tried on a real desk.
 - Control apps: Behringer X32-Edit for Windows (official, free; the version must match the desk firmware), or Mixing Station (paid).

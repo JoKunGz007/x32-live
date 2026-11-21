@@ -43,6 +43,16 @@ class FakeX32(threading.Thread):
         self.values["/main/st/mix/fader"] = [("f", 0.75)]
         self.values["/main/st/mix/on"] = [("i", 1)]
         self.drop_once = {"/ch/07/mix/fader"}                       # exercise the retry path
+        self.pushes = [("/ch/01/mix/fader", [("f", f)]) for f in (0.1, 0.3, 0.5, 0.75)]  # one fader move
+        self.pushes += [
+            ("/ch/03/mix/on", [("i", 0)]),
+            ("/-stat/selidx", [("i", 4)]),                   # screen noise, hidden
+            ("/headamp/001/phantom", [("i", 1)]),
+            ("/ch/02/mix/05/level", [("f", 0.5)]),
+            ("/ch/09/config/name", [("s", "Guitar")]),
+            ("/ch/09/mix/on", [("i", 0)]),
+            ("/dca/2/fader", [("f", 0.25)]),
+        ]
         self.running = True
 
     def run(self):
@@ -53,7 +63,11 @@ class FakeX32(threading.Thread):
                 return
             addr, args = xp.osc_parse(data)
             self.received.append((addr, args))
-            if addr == "/meters":
+            if addr == "/xremote":
+                pushes, self.pushes = self.pushes, []
+                for a, vals in pushes:  # changes "made in X32-Edit", sent to subscribers
+                    self.sock.sendto(xp.osc_message(a, *vals), src)
+            elif addr == "/meters":
                 levels = [0.0] * 70
                 levels[0] = 1.0      # ch 1 at 0 dBFS -> CLIP
                 levels[1] = 0.1      # ch 2 at -20 dBFS
@@ -166,6 +180,26 @@ class DeskTests(unittest.TestCase):
         self.assertRegex(out, r"Ch 02 Vox 2\s+-20 \|")
         subs = [v for a, v in self.desk.received if a == "/meters"]
         self.assertEqual(subs[0], ["/meters/1"])
+        self.assertNoWrites()
+
+    def test_watch(self):
+        old = xp.XREMOTE_RENEW_S
+        xp.XREMOTE_RENEW_S = 0.4
+        try:
+            code, out = run_cli(*self.base, "watch", "--seconds", "1.5")
+        finally:
+            xp.XREMOTE_RENEW_S = old
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count("Ch 01 (Vox 1) fader"), 1, out)  # burst collapsed to one line
+        self.assertIn("Ch 01 (Vox 1) fader +0.0 dB", out)
+        self.assertIn("Ch 03 (Vox 3) MUTED", out)
+        self.assertIn("Input 02 48V phantom ON", out)
+        self.assertIn("Ch 02 (Vox 2) send to Bus 05 -10.0 dB", out)
+        self.assertIn('Ch 09 renamed "Guitar"', out)
+        self.assertIn("Ch 09 (Guitar) MUTED", out)
+        self.assertIn("DCA 2 fader -30.0 dB", out)
+        self.assertNotIn("selidx", out)
+        self.assertGreaterEqual(sum(1 for a, _ in self.desk.received if a == "/xremote"), 2)  # renewed
         self.assertNoWrites()
 
     def test_no_desk(self):

@@ -7,6 +7,7 @@ Plain Python 3 standard library, no installs.
     python x32peek.py --ip 192.168.0.64 status       one-screen summary
     python x32peek.py --ip 192.168.0.64 ch 5         one channel in detail
     python x32peek.py --ip 192.168.0.64 meters       live input levels (Ctrl+C stops)
+    python x32peek.py --ip 192.168.0.64 watch        print each change as it is made (Ctrl+C stops)
 
 Read-only by default: every command above only asks the desk questions.
 The one write command, `set`, refuses to run without --allow-write and is
@@ -441,6 +442,118 @@ def cmd_meters(args):
     return 0
 
 
+XREMOTE_RENEW_S = 9   # /xremote also expires after 10 s
+WATCH_SETTLE_S = 0.3  # a fader move sends many updates; print the value it settles on
+
+_STRIPS = (("ch", "Ch", 2), ("auxin", "Aux", 2), ("fxrtn", "FX ret", 2), ("bus", "Bus", 2),
+           ("mtx", "Matrix", 2), ("dca", "DCA", 1))
+
+
+def _onoff(v, on="on", off="off"):
+    return on if v else off
+
+
+def describe(address, values, names):
+    """Turn one change pushed by the desk into a plain sentence, or None to hide it."""
+    v = values[0] if values else None
+    parts = address.strip("/").split("/")
+    if parts[0].startswith("-"):  # /-stat (screen, selection), /-prefs: desk UI noise
+        if address.startswith("/-show/prepos/current") or address.startswith("/-show/showfile/scene"):
+            return "scene/snippet action: %s %s" % (address, values)
+        return None
+    if parts[0] == "headamp" and len(parts) == 3 and parts[1].isdigit():
+        n = int(parts[1]) + 1
+        who = "Input %02d" % n if n <= 32 else "Headamp %d" % n
+        if parts[2] == "gain" and isinstance(v, float):
+            return "%s gain %+.1f dB" % (who, v * 72 - 12)
+        if parts[2] == "phantom":
+            return "%s 48V phantom %s" % (who, _onoff(v).upper())
+    if parts[0] == "main" and len(parts) >= 2:
+        who, rest = ("Main LR" if parts[1] == "st" else "Mono"), parts[2:]
+    else:
+        who, rest = None, None
+        for key, label, width in _STRIPS:
+            if parts[0] == key and len(parts) >= 2 and parts[1].isdigit():
+                base = "/%s/%s" % (key, parts[1])
+                name = names.get(base, "")
+                who = "%s %s" % (label, parts[1]) + (" (%s)" % name if name else "")
+                rest = parts[2:]
+                if rest == ["config", "name"] and isinstance(v, str):
+                    names[base] = v
+                break
+    if who is None:
+        return "%s = %s" % (address, values)
+    tail = "/".join(rest)
+    if tail in ("mix/fader", "fader") and isinstance(v, float):
+        return "%s fader %s dB" % (who, fmt_db(fader_db(v)).strip())
+    if tail in ("mix/on", "on"):
+        return "%s %s" % (who, _onoff(v, "unmuted", "MUTED"))
+    if tail == "config/name":
+        return '%s renamed "%s"' % (who, v)
+    if tail == "mix/pan" and isinstance(v, float):
+        return "%s pan %+.0f" % (who, v * 200 - 100)
+    if tail == "mix/st":
+        return "%s to main LR %s" % (who, _onoff(v))
+    if tail == "mix/mono":
+        return "%s to mono %s" % (who, _onoff(v))
+    if len(rest) == 3 and rest[0] == "mix" and rest[1].isdigit():
+        if rest[2] == "level" and isinstance(v, float):
+            return "%s send to Bus %s %s dB" % (who, rest[1], fmt_db(fader_db(v)).strip())
+        if rest[2] == "on":
+            return "%s send to Bus %s %s" % (who, rest[1], _onoff(v))
+    if tail == "preamp/trim" and isinstance(v, float):
+        return "%s trim %+.1f dB" % (who, v * 36 - 18)
+    if tail == "preamp/hpon":
+        return "%s low cut %s" % (who, _onoff(v))
+    if tail == "preamp/hpf" and isinstance(v, float):
+        return "%s low cut at %.0f Hz" % (who, 20 * 20 ** v)
+    if tail == "preamp/invert":
+        return "%s polarity flip %s" % (who, _onoff(v))
+    for key, label in (("gate/on", "gate"), ("dyn/on", "compressor"), ("eq/on", "EQ")):
+        if tail == key:
+            return "%s %s %s" % (who, label, _onoff(v))
+    if tail == "config/source":
+        return "%s input source -> %s" % (who, source_name(v))
+    return "%s %s = %s" % (who, tail, values)
+
+
+def cmd_watch(args):
+    desk, info = connect(args)
+    q = []
+    for key, label, width in _STRIPS:
+        count = {"ch": 32, "auxin": 8, "fxrtn": 8, "bus": 16, "mtx": 6, "dca": 8}[key]
+        q += ["/%s/%s/config/name" % (key, ("%02d" if width == 2 else "%d") % n) for n in range(1, count + 1)]
+    got = desk.query_many(q)
+    names = {a.rsplit("/config/name", 1)[0]: v[0] for a, v in got.items() if v and v[0]}
+    print("Watching %s (firmware %s). Every change made on the desk, X32-Edit or a"
+          " tablet shows here. This only listens. Ctrl+C stops." % (info[1], info[3]))
+    sys.stdout.flush()
+    pending = {}  # address -> (values, time last seen)
+    last_renew = 0
+    end = None if args.seconds is None else time.monotonic() + args.seconds
+    try:
+        while end is None or time.monotonic() < end:
+            now = time.monotonic()
+            if now - last_renew > XREMOTE_RENEW_S:
+                desk.send("/xremote")
+                last_renew = now
+            msg = desk._recv(now + 0.1)
+            now = time.monotonic()
+            if msg is not None and msg[0] not in ("/xremote", "/xinfo") and not msg[0].startswith("/meters"):
+                pending[msg[0]] = (msg[1], now)
+            for address in [a for a, (_, t) in pending.items() if now - t >= WATCH_SETTLE_S]:
+                values, _ = pending.pop(address)
+                text = describe(address, values, names)
+                if text or args.all:
+                    print("%s  %s" % (time.strftime("%H:%M:%S"), text or "%s = %s" % (address, values)))
+                    sys.stdout.flush()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        desk.close()
+    return 0
+
+
 def parse_value(tag, text):
     if tag == "i":
         return int(text)
@@ -499,6 +612,11 @@ def main(argv=None):
     p.add_argument("--interval", type=float, default=0.5, help="seconds between screens")
     p.add_argument("--count", type=int, help="stop after this many screens")
     p.set_defaults(func=cmd_meters)
+
+    p = sub.add_parser("watch", help="print every change as it happens (listen only)")
+    p.add_argument("--all", action="store_true", help="also show desk screen/selection noise")
+    p.add_argument("--seconds", type=float, help="stop after this many seconds")
+    p.set_defaults(func=cmd_watch)
 
     p = sub.add_parser("set", help="WRITE one value (needs --allow-write and a yes)")
     p.add_argument("address")
