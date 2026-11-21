@@ -51,3 +51,9 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 - Cause: X32-Edit syncs one `/node` request at a time and waits for each answer. A desk (or the practice desk) that doesn't answer one stalls the whole sync. On the real desk this usually means packets are being lost (network).
 - Avoid: practice desk: it answers every `/node` (fixed 2026-11-21). Real desk: check the cable and the laptop IP, then Cancel and Connect again.
 - Verify: the progress bar reaches 100% and the title bar shows the desk's name and IP.
+
+## Screenshots of X32-Edit capture the wrong window
+- Symptom: a PowerShell `CopyFromScreen` screenshot of X32-Edit shows the Claude app (or another window) instead.
+- Cause: Windows blocks `SetForegroundWindow` from a background process, so X32-Edit stays behind other windows. X32-Edit also opens Setup as a separate top-level window, so the process's `MainWindowHandle` may point at Setup, not the mixer.
+- Avoid: list the process's visible windows with `EnumWindows` and capture each one with `PrintWindow(hwnd, hdc, 2)` (PW_RENDERFULLCONTENT). This works even when the window is covered. Call `SetProcessDPIAware` first so the sizes are right. Ask the user to close Setup to see the mixer.
+- Verify: the PNG shows the window title `X32 EDIT [<desk name>, IP: …]`.
