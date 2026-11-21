@@ -8,7 +8,8 @@ _The current state only, not a log. Over ~200 lines: move finished entries to `d
 - `python x32peek.py scan` on the laptop with no desk attached → "No X32 answered", exit 1 (expected).
 - X32-Edit 4.4 downloaded, signature checked and extracted (hash and path in `NOTES.md`). It has been run against the practice desk only.
 - `fakedesk.py` with X32-Edit 4.4 (checked 2026-11-21, screenshots): X32-Edit connects to 127.0.0.1, completes a full sync (about 2,000 `/node` requests), and shows the demo names, faders, mutes, DCAs, 48V and moving meters. Moving the Vox fader, muting Ch 02 and turning on 48V in X32-Edit each showed up in `x32peek watch` (D-007). Routing, outputs, FX and preferences screens get empty answers, so they show defaults.
-- **Not verified:** nothing has been tested against a real X32. That includes the meter layout (D-003), the desk firmware version, and running x32peek alongside X32-Edit on a real desk (this works on the practice desk).
+- Real desk (2026-11-21, venue): `scan`, `status`, `meters`, `watch` work; firmware 4.09; `watch` sees iPad moves. Details and output routing in `NOTES.md` § Venue network / x32peek on the real desk.
+- **Not verified:** meter-to-channel mapping with a real signal (D-003); x32peek alongside X32-Edit on the real desk (the user mixes on the iPad instead).
 
 ## Next
 1. At the venue: connect the laptop (see `NOTES.md`), check the firmware in Setup, start X32-Edit. Done = X32-Edit shows the desk live.

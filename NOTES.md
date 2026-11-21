@@ -11,6 +11,13 @@
 - Page: behringer.com X32 product page (0603-ACE). Windows build: `X32-Edit_PC_4.4.zip` on cdn-media.empowertribe.com (Music Tribe, Behringer's parent), for firmware 4.x (current 4.15).
 - Downloaded 2026-11-21 to `C:\Users\jozak\Downloads\X32-Edit_4.4\`: zip 9,296,137 bytes, sha256 `af32f032f21a1f84c7e51817bb708ea41d1481698ffc5ca49b7e46df202b1d68`. Contents: `X32-Edit.exe` (16.8 MB, Authenticode valid, signed by Empower Tribe Innovations DE GmbH, a Music Tribe company) and the v4.4 release notes PDF, extracted to `extracted\`.
 
-## x32peek on the real desk (untested so far)
-- Meter layout assumed: `/meters/1` blob, first 32 values = input channels. If levels look wrong at the venue, check this first.
+## Venue network (2026-11-21, checked)
+- Desk: X32 Rack "X32-IMC", firmware 4.09, at 192.168.50.94 on the ASUS_58 router (no internet). Laptop gets 192.168.50.240 by DHCP.
+- Internet stays on iPhone USB tethering ("Ethernet 3", 172.20.10.x) at the same time: Windows picks it on its own (interface metric 25 vs Wi-Fi 30), no setting changed.
+- The user mixes from the iPad (X32-Mix) on ASUS_58; the laptop only reads.
+
+## x32peek on the real desk (2026-11-21)
+- `scan --subnet 192.168.50`, `status`, `meters` and `watch` all work against the real desk. `watch` showed an iPad mute (Ch 13) as one line.
+- Meter layout (`/meters/1`, first 32 values = input channels) looks right: Ch 1–16 sit at the analog noise floor, 17–32 at -128. Not yet confirmed with a real signal on a known channel.
+- Output routing in this scene: Out 1–6 = Bus 1–6, Out 7/8 = Matrix 1/2 (stereo-linked, fed from Main LR, so Out 7 = L, Out 8 = R), Out 9–16 = Bus 9–16 / Matrix, Aux out 1/2 = Bus 7/8. Read with plain `/outputs/main/NN/src` queries (src index: 0 Off, 1–3 Main L/R/M, 4–19 Bus 1–16, 20–25 Matrix 1–6).
 - If `scan` finds nothing but X32-Edit connects, allow Python through Windows Firewall or pass `--ip` directly.
