@@ -1,0 +1,39 @@
+# DECISIONS (append-only)
+
+_Supersede an entry by adding a new one that references it; never edit old entries. Add every entry to the index._
+
+## Index
+- D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
+- D-002 — 2026-11-21 — x32peek is plain-socket Python, read-only by default
+- D-003 — 2026-11-21 — Meters read from `/meters/1`, first 32 values = inputs (unverified)
+- D-004 — 2026-11-21 — Repo stays local; no GitHub remote without asking
+- D-005 — 2026-11-21 — X32-Edit is the control app; x32peek only observes
+
+## D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
+Status: accepted
+Decision: Nothing (Claude, scripts, `x32peek.py set`) changes the X32 during the show without the user's explicit yes for that one change. A yes doesn't carry over to later changes.
+Rationale: A live event with a non-engineer operator. An unexpected mute or fader jump is heard by the whole room. The user makes the sound calls.
+Evidence: handoff `~/.claude/handoffs/x32-live-handoff-2026-11-21a.md`; `x32peek.py` `cmd_set`
+
+## D-002 — 2026-11-21 — x32peek is plain-socket Python, read-only by default
+Status: accepted
+Decision: Use OSC over UDP 10023 with a hand-written codec and the standard library only. Every command only reads, except `set`, which refuses without `--allow-write`. Before writing, `set` reads the address back and writes nothing if the desk doesn't answer.
+Rationale: `python-osc` isn't installed, and nothing should need installing at the venue. Reading first catches typos, because the desk ignores unknown addresses silently (see GOTCHAS).
+Evidence: `x32peek.py`; `tests/test_x32peek.py` (`test_set_*`, `assertNoWrites`)
+
+## D-003 — 2026-11-21 — Meters read from `/meters/1`, first 32 values = inputs (unverified)
+Status: provisional (to be checked on the real desk)
+Decision: `meters` subscribes to `/meters/1`, renews every 9 s, and reads the first 32 blob values as input channels 1–32. Other values aren't shown because their layout isn't confirmed.
+Rationale: This comes from the community X32 OSC documentation, from memory, and hasn't been checked on hardware.
+Evidence: `x32peek.py` `cmd_meters`, `parse_meter_blob`
+
+## D-004 — 2026-11-21 — Repo stays local; no GitHub remote without asking
+Status: accepted
+Decision: No remote is created or pushed to unless the user asks.
+Evidence: handoff `x32-live-handoff-2026-11-21a.md`
+
+## D-005 — 2026-11-21 — X32-Edit is the control app; x32peek only observes
+Status: accepted
+Decision: The user mixes in Behringer X32-Edit (4.4, for firmware 4.x) or on the desk itself. x32peek talks to the desk directly, not to X32-Edit, so Claude can see the desk's state for troubleshooting. Both can be connected at the same time, because the X32 accepts several network clients.
+Rationale: X32-Edit has no scripting interface. Testing x32peek needs the desk, not X32-Edit.
+Evidence: `README.md`; `NOTES.md` § X32-Edit download
