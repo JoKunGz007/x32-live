@@ -33,3 +33,21 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 - Cause: Windows Firewall blocks Python's incoming UDP replies, or a broadcast went out on the wrong network adapter (Wi-Fi instead of Ethernet).
 - Avoid: allow Python when Windows asks about the firewall, use `--subnet 192.168.0`, or skip scan and pass `--ip`.
 - Verify: `python x32peek.py --ip <desk-ip> status` prints the desk name and firmware.
+
+## Sync direction in X32-Edit
+- Symptom: after connecting, the desk's mix is replaced by X32-Edit's (blank or old) settings.
+- Cause: Setup → Connection → Sync Direction set to **PC -> Mixer**. With Auto Sync ticked, the sync runs on every connect in the selected direction.
+- Avoid: always keep **Mixer -> PC** before Connect or Synchronize, above all on the real desk. Save a scene on the desk before connecting.
+- Verify: after the sync, X32-Edit's channel names and faders match the desk.
+
+## X32-Edit sends writes back even when syncing Mixer -> PC
+- Symptom: `watch` (and `fakedesk.log`) shows a burst of a few hundred changes (trim, low cut, EQ on, faders) while X32-Edit syncs, though nobody touched anything.
+- Cause: seen against `fakedesk.py` on 2026-11-21. X32-Edit wrote back the same values it had just read. Not confirmed on a real desk; it may be caused by the practice desk's incomplete `/node` replies.
+- Avoid: ignore a burst at sync time. If it happens on the real desk, compare values before and after with `x32peek status`.
+- Verify: on the real desk, run `status` before and after a sync and compare.
+
+## X32-Edit stuck at "Transferring parameters... 0%"
+- Symptom: the progress bar stays at 0% after Connect.
+- Cause: X32-Edit syncs one `/node` request at a time and waits for each answer. A desk (or the practice desk) that doesn't answer one stalls the whole sync. On the real desk this usually means packets are being lost (network).
+- Avoid: practice desk: it answers every `/node` (fixed 2026-11-21). Real desk: check the cable and the laptop IP, then Cancel and Connect again.
+- Verify: the progress bar reaches 100% and the title bar shows the desk's name and IP.

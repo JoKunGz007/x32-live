@@ -10,5 +10,6 @@ Tools and notes for running live sound on a Behringer X32 from a Windows laptop.
   - `python x32peek.py --ip <desk-ip> watch`: prints each change as it happens, from the desk, X32-Edit or a tablet ("Ch 03 (Vox 3) MUTED"). It only listens (Ctrl+C to stop; `--all` also shows desk screen noise).
   - The only write is `set <address> <i|f|s> <value>`, which refuses without `--allow-write`. During a show, use it only after the person running the show says yes to that one change.
   - Tests (offline, fake desk on 127.0.0.1): `python -m unittest discover -s tests -v`. Not yet tried on a real desk.
+- `fakedesk.py`: a practice X32 on this laptop. Run `python fakedesk.py --demo`, then connect X32-Edit to `127.0.0.1` (Setup → Connection, sync Mixer → PC) and/or run `python x32peek.py --ip 127.0.0.1 watch`. It stores common mixer values, answers X32-Edit's full sync, passes changes on to other connected apps, and sends made-up meter levels. Anything it doesn't know is listed in `fakedesk.log`.
 - Control apps: Behringer X32-Edit for Windows (official, free; the version must match the desk firmware), or Mixing Station (paid).
 - Connection: Ethernet from the X32 to the laptop with a manual IP in the desk's subnet and no gateway, so internet stays on Wi-Fi. See `NOTES.md`.

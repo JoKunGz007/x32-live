@@ -501,6 +501,8 @@ def describe(address, values, names):
             return "%s send to Bus %s %s dB" % (who, rest[1], fmt_db(fader_db(v)).strip())
         if rest[2] == "on":
             return "%s send to Bus %s %s" % (who, rest[1], _onoff(v))
+        if rest[2] == "pan" and isinstance(v, float):
+            return "%s send to Bus %s pan %+.0f" % (who, rest[1], v * 200 - 100)
     if tail == "preamp/trim" and isinstance(v, float):
         return "%s trim %+.1f dB" % (who, v * 36 - 18)
     if tail == "preamp/hpon":

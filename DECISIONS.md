@@ -9,6 +9,7 @@ _Supersede an entry by adding a new one that references it; never edit old entri
 - D-004 — 2026-11-21 — Repo stays local; no GitHub remote without asking
 - D-005 — 2026-11-21 — X32-Edit is the control app; x32peek only observes
 - D-006 — 2026-11-21 — "Same picture" through `watch` on the desk, not by scripting X32-Edit
+- D-007 — 2026-11-21 — Practice desk (`fakedesk.py`) for rehearsing with X32-Edit
 
 ## D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
 Status: accepted
@@ -44,3 +45,9 @@ Status: accepted
 Decision: To see what the user sees in X32-Edit, `x32peek.py watch` subscribes to the desk with `/xremote` and prints each change in plain words. Claude doesn't drive or screen-read X32-Edit.
 Rationale: X32-Edit has no scripting hook, and its state is the desk's state. `/xremote` is a listen-only subscription and changes nothing. The user chose watch mode first, with a practice fake desk later (PLAN § Next).
 Evidence: `x32peek.py` `cmd_watch`, `describe`; `tests/test_x32peek.py` `test_watch`
+
+## D-007 — 2026-11-21 — Practice desk (`fakedesk.py`) for rehearsing with X32-Edit
+Status: accepted
+Decision: Build a partial X32 emulator on 127.0.0.1:10023 that X32-Edit and x32peek both connect to. It answers every `/node` request, writing known values in the X32 text format (ON/OFF, dB, pan, Hz) and leaving unknown ones empty so X32-Edit's step-by-step sync never stalls. It applies writes and passes them on to `/xremote` subscribers. It listens on this laptop only by default. Claude watched X32-Edit through PowerShell PrintWindow screenshots of its windows, because computer use wasn't available in the session yet.
+Rationale: The user wanted to rehearse and to check that Claude sees what they see. A full emulator wasn't needed for that.
+Evidence: `fakedesk.py`; `tests/test_fakedesk.py`; the 2026-11-21 session (X32-Edit showed demo state; watch logged the user's three test moves)
