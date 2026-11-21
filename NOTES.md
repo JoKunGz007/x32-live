@@ -29,3 +29,10 @@
 ## Phone/tablet mixing apps (2026-11-21)
 - X32-Mix (iPad) is no longer in the App Store, hence `webmix.py` (D-008).
 - Mixing Station (iOS/Android/desktop, paid, supports X32): its Pro edition can restrict a device to chosen mix buses ("permissions" on the connection screen), for personal in-ear mixing. Source: a ProSoundWeb forum thread and a Mixing Station Pro manual found by web search; not tried here.
+
+## webmix at the venue (D-008)
+- Laptop on ASUS_58 Wi-Fi (gets 192.168.50.240). Start: `python webmix.py --ip 192.168.50.94` (read-only), or add `--allow-write` so pages can move faders and mutes. Add `--pin NNNN` for a fixed engineer PIN; without it a random PIN is printed at start.
+- Windows asks to allow Python through the firewall the first time: allow it on Private networks, or phones can't reach the page.
+- Phones/tablets on ASUS_58 open `http://192.168.50.240:8032` (the bridge also prints every address it serves on). Without the PIN a page can change only its chosen bus's sends (in-ear mix). To hand a phone to a musician: Engineer → PIN, Sends, pick their bus, **Lock to bus**; the PIN unlocks it again.
+- Practice first on the laptop: `python fakedesk.py --demo --quiet`, then `python webmix.py --ip 127.0.0.1 --allow-write --pin 1234`, open http://127.0.0.1:8032.
+- With `--allow-write` every page change goes to the desk: during a show only with the user's yes (D-001).

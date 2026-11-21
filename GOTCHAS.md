@@ -57,3 +57,15 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 - Cause: Windows blocks `SetForegroundWindow` from a background process, so X32-Edit stays behind other windows. X32-Edit also opens Setup as a separate top-level window, so the process's `MainWindowHandle` may point at Setup, not the mixer.
 - Avoid: list the process's visible windows with `EnumWindows` and capture each one with `PrintWindow(hwnd, hdc, 2)` (PW_RENDERFULLCONTENT). This works even when the window is covered. Call `SetProcessDPIAware` first so the sizes are right. Ask the user to close Setup to see the mixer.
 - Verify: the PNG shows the window title `X32 EDIT [<desk name>, IP: …]`.
+
+## webmix page remembers its last bus, view and lock
+- Symptom: a phone opens webmix on a different bus or view than expected, or stays "Musician (locked)" after a reload.
+- Cause: the page keeps `wm.bus`, `wm.view`, `wm.locked` (and the PIN while engineer) in the browser's localStorage, by design, so a locked musician page survives a reload.
+- Avoid: to free a locked page tap Unlock and enter the PIN, then Exit.
+- Verify: the header mode reads "Engineer" or "Musician" (not "(locked)").
+
+## Testing webmix in the browser pane
+- Symptom: a `left_click_drag` on a fader doesn't change the value; clicking Engineer or Lock to bus hangs the tool.
+- Cause: the pane's drag coordinates shift after a viewport resize; Engineer and Lock use blocking `prompt()` / `confirm()`.
+- Avoid: move faders with scripted PointerEvents (pointerdown / pointermove / pointerup, pointerId 1) on the `.fader`; stub `window.prompt = () => "1234"` and `window.confirm = () => true` before those buttons, again after every reload.
+- Verify: `S[fader.dataset.a]` changes and `python x32peek.py --ip 127.0.0.1 ch N` shows the new level.
