@@ -118,3 +118,17 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 ## Headless Edge pauses redraws
 - Symptom: graphs don't update in a headless smoke check.
 - Avoid: the Detail graphs also redraw on a 60 ms timer; don't take a frozen headless screenshot as a page bug.
+
+## OSC doc text uses a typographic hyphen in link addresses
+- Symptom: a link address copied from the PDF text never matches.
+- Cause: the PDF text prints U+2010 in `/config/buslink/1-2` etc.; the wire uses an ASCII hyphen (p.76 trace).
+
+## The desk's TALK buttons are not `/config/talk/enable`
+- The TALK A/B buttons are `/-stat/talk/A|B` (0/1, p.65); `/config/talk/enable` is a separate setting.
+
+## Library slot numbers are off by one between list and load (unverified)
+- `/-libs/<kind>/001..100` lists presets; `/load`, `/save`, `/delete` take 000..099. webmix assumes slot N = `/-libs/<kind>/N+1`.
+- Verify on the real desk before the first library load: compare `/-libs/ch/001/pos` and a loaded preset.
+
+## USB recorder transport is driven by writing `/-stat/tape/state` (unverified)
+- The doc doesn't say a write to it drives the recorder. Try it with a spare stick, not during a show.

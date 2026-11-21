@@ -12,6 +12,7 @@ _Supersede an entry by adding a new one that references it; never edit old entri
 - D-007 — 2026-11-21 — Practice desk (`fakedesk.py`) for rehearsing with X32-Edit
 - D-008 — 2026-11-21 — Browser mixer `webmix.py`: stdlib bridge, read-only by default, engineer PIN
 - D-009 — 2026-11-21 — webmix V2: full mixer (Home, Detail, FX, Scenes, Meters, Routing)
+- D-010 — 2026-11-22 — webmix V3: the remaining X32-Mix features, so it works standalone
 
 ## D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
 Status: accepted
@@ -72,4 +73,21 @@ Decision: Extend webmix to a full mixer with a tab layout like M32-Mix/X32-Mix (
 - `fakedesk.py` gets defaults for every address in the table, scene names and recall (restores a stored snapshot), so all screens can be practised offline.
 Rationale: the user asked for a full replacement for the removed X32-Mix iPad app that runs in any browser on ASUS_58. Behringer's MX-Mix (early access) and Mixing Station were offered as alternatives; the user chose to build. Built in phases: bridge+fakedesk, Home, Detail, Scenes+Meters, FX+Routing.
 Evidence: research 2026-11-21 (drewbrashler.com X32-Mix v3 tutorials; Maillot "Unofficial X32/M32 OSC Remote Protocol" v4.02); `docs/x32-osc-reference.md`
+
+## D-010 — 2026-11-22 — webmix V3: the remaining X32-Mix features, so it works standalone
+Status: accepted (in progress)
+Decision: The user asked for every remaining feature. Added on top of D-009, all engineer-only (musician pages unchanged):
+- Header: TALK button (press = momentary, double-tap = latch) and a Monitor sheet (solo/monitor level, source, dim, mono, talkback A/B destinations).
+- Detail: channel/bus link (`/config/chlink`, `/config/buslink`, hold to change: linking copies one side's settings to the other on the desk), copy/paste of strip sections (hold to paste), channel library load/save.
+- Scenes: delete (hold), scene safes, show and keep the note.
+- FX: named parameters for every type in the reference; FX library load/save. FX 5–8 have no source (insert effects).
+- Routing: output tap point, user in/out patch, routing library.
+- New USB tab: recorder transport and file list.
+- Meters: bus/matrix gain reduction where the bank layout is documented.
+- iPhone Home: all 8 strips fit from 360 px wide.
+- Scene 0 can't be deleted from webmix (the doc says it always exists). Strip copy/paste is done by the page with `get` + `set`: the desk's `/copy` only copies stored scenes and library presets.
+- A channel library load needs an explicit scope (1..63). The library and USB file lists are reads (any role, also read-only); load/save/delete and the recorder need engineer + `--allow-write`.
+- Anything that changes many settings at once (library load, link, paste, scene delete, routing) needs press-and-hold. New writes go through the `x32map.py` table; raw commands (`/load`, `/save`, `/delete`, `/copy`, `/-action/...`) are one allowlist in the bridge with tests.
+Rationale: the X32-Mix iPad app is gone; the user wants webmix to replace it fully. Addresses from the Maillot OSC doc 4.02 (FW 4.09 desk, so 4.03+ changes are not covered) and must be checked on the real desk.
+Evidence: `docs/x32-osc-reference.md`
 

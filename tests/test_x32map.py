@@ -62,9 +62,10 @@ class Lookup(unittest.TestCase):
         self.assertEqual(len(every), len(set(every)))
         self.assertGreater(len(every), 5000)
         self.assertEqual(len(x32map.all_addresses(groups=["dca"])), 8 * 5)
-        self.assertEqual(len(x32map.all_addresses("config")), 6)
+        # 35 link pairs, 6 mute groups, 4 linkcfg, 17 solo/monitor, 2 + 2*4 talkback
+        self.assertEqual(len(x32map.all_addresses("config")), 72)
         both = x32map.all_addresses(groups=("dca", "config"))
-        self.assertEqual(len(both), 46)
+        self.assertEqual(len(both), 112)
         self.assertTrue(all(a.startswith("/ch/") for a in x32map.all_addresses("ch")))
         with self.assertRaises(ValueError):
             x32map.all_addresses(groups=["nope"])
@@ -152,6 +153,119 @@ class Coerce(unittest.TestCase):
         self.assertEqual(x32map.fx_par_range("/fx/1/par/04", 10), ("i", 0, 8))
         self.assertIsNone(x32map.fx_par_range("/fx/1/par/04", None))
         self.assertIsNone(x32map.fx_par_range("/fx/1/type", 10))
+
+    def test_fx_int_pars_match_reference_tables(self):
+        """docs/x32-osc-reference.md 3.4 has one table per FX type; its `i` rows are FX_INT_PARS."""
+        path = os.path.join(os.path.dirname(__file__), "..", "docs", "x32-osc-reference.md")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        sec = text[text.index("### 3.4 "):text.index("## 4. Routing")]
+        tables, names = {}, None
+        for line in sec.splitlines():
+            if line.startswith("#### "):
+                names = line[5:].split()
+                for n in names:
+                    tables[n] = []
+            elif names and line.startswith("| ") and line[2:3].isdigit():
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                self.assertEqual(len(cells), 8, line)
+                for n in names:
+                    tables[n].append(cells)
+        self.assertEqual(set(tables), set(x32map.FX_TYPES_1_4) | set(x32map.FX_TYPES_5_8))
+        for name, rows in tables.items():
+            pars = []
+            for par, pname, tag, scale, lo, hi, unit, options in rows:
+                a, _, b = par.partition("-")
+                nums = range(int(a), int(b or a) + 1)
+                pars += list(nums)
+                self.assertIn(tag, ("i", "f"), (name, par))
+                self.assertEqual(tag == "i", scale == "enum", (name, par))
+                for k in nums:
+                    got = x32map.FX_INT_PARS.get(name, {}).get(k)
+                    if tag == "i":
+                        self.assertEqual(got, (0, len(options.split(", ")) - 1), (name, k))
+                    else:
+                        self.assertIsNone(got, (name, k))
+            self.assertEqual(pars, list(range(1, len(pars) + 1)), name)
+            self.assertLessEqual(len(pars), 64, name)
+        for name, pars in x32map.FX_INT_PARS.items():
+            self.assertIn(name, tables)
+
+    def test_fx_enum_pars_by_type(self):
+        r = x32map.fx_par_range
+        self.assertEqual(r("/fx/5/par/07", 11), ("i", 0, 1))      # slot 5 type 11 = LIM: Stereo Link
+        self.assertIsNone(r("/fx/5/par/06", 11))                  # LIM Release is a float
+        self.assertEqual(r("/fx/1/par/11", 39), ("i", 0, 13))     # CMB Ratio, 14 steps
+        self.assertEqual(r("/fx/2/par/07", 17), ("i", 0, 6))      # FILT Wave
+        self.assertEqual(r("/fx/6/par/07", 31), ("i", 0, 6))      # FILT on slots 5-8 is 31
+        self.assertEqual(r("/fx/1/par/02", 21), ("i", 0, 13))     # D/RV Pattern
+        self.assertIsNone(r("/fx/1/par/01", 27))                  # GEQ2: all floats
+        self.assertIsNone(r("/fx/1/par/01", 0))                   # HALL: all floats
+        self.assertEqual(x32map.coerce("/fx/4/par/20", 1, fx_type=34), ("i", 1))   # P1A2 Transformer B
+        with self.assertRaises(ValueError):
+            x32map.coerce("/fx/4/par/20", 2, fx_type=34)
+
+    def test_library_and_usb_values(self):
+        for a in ("/-libs/ch/001/name", "/-libs/fx/100/hasdata", "/-libs/r/050/pos", "/-stat/tape/file",
+                  "/-stat/tape/etime", "/-usb/dir/999/name", "/-usb/dir/maxpos", "/-stat/usbmounted"):
+            self.assertFalse(x32map.lookup(a).writable, a)
+        for a in ("/-libs/ch/000/name", "/-libs/ch/101/name", "/-libs/mon/001/name", "/-usb/dir/1000/name",
+                  "/-usb/dir/000/name"):
+            self.assertIsNone(x32map.lookup(a), a)
+        self.assertEqual(x32map.coerce("/-stat/tape/state", 4), ("i", 4))
+        self.assertEqual(x32map.coerce("/config/tape/autoplay", 1), ("i", 1))
+        with self.assertRaises(ValueError):
+            x32map.coerce("/-stat/tape/state", 7)
+
+    def test_links_talk_monitor(self):
+        c = x32map.coerce
+        pairs = {"chlink": 16, "auxlink": 4, "fxlink": 4, "buslink": 8, "mtxlink": 3}
+        for kind, n in pairs.items():
+            got = [a for a in x32map.all_addresses("config") if a.startswith("/config/%s/" % kind)]
+            self.assertEqual(len(got), n, kind)
+        for a in ("/config/chlink/1-2", "/config/chlink/31-32", "/config/auxlink/7-8", "/config/fxlink/7-8",
+                  "/config/buslink/15-16", "/config/mtxlink/5-6", "/config/linkcfg/fdrmute",
+                  "/config/talk/enable", "/config/talk/B/latch", "/-stat/talk/A", "/config/solo/dim"):
+            self.assertEqual(c(a, 1), ("i", 1), a)
+            with self.assertRaises(ValueError, msg=a):
+                c(a, 2)
+        for a in ("/config/chlink/2-3", "/config/chlink/33-34", "/config/chlink/1‐2", "/config/mtxlink/7-8",
+                  "/config/auxlink/9-10", "/config/talk/C/level", "/-stat/talk/C", "/config/chlink/01-02"):
+            self.assertIsNone(x32map.lookup(a), a)
+        self.assertEqual(c("/config/solo/level", 0.75), ("f", 0.75))
+        self.assertEqual(c("/config/solo/source", 6), ("i", 6))
+        self.assertEqual(c("/config/talk/A/destmap", 262143), ("i", 262143))
+        for a, v in (("/config/solo/source", 7), ("/config/talk/A/destmap", 262144), ("/config/talk/A/level", 1.5),
+                     ("/config/solo/dimatt", -0.1), ("/config/talk/source", 2)):
+            with self.assertRaises(ValueError, msg=(a, v)):
+                c(a, v)
+
+    def test_scene_note_and_safes(self):
+        c = x32map.coerce
+        for a in ("/-show/showfile/scene/000/notes", "/-show/showfile/scene/099/notes"):
+            self.assertEqual(x32map.lookup(a).tag, "s")
+            with self.assertRaises(ValueError):
+                c(a, "x")                                           # changed only by /save
+        self.assertEqual(c("/-show/showfile/scene/005/safes", 0x106), ("i", 0x106))
+        self.assertEqual(c("/-show/showfile/show/effects", 255), ("i", 255))
+        self.assertEqual(c("/-show/showfile/show/console", 15), ("i", 15))
+        for a, v in (("/-show/showfile/scene/005/safes", 511), ("/-show/showfile/show/console", 16),
+                     ("/-show/showfile/show/mxsends", 65536), ("/-show/showfile/show/inputs", -1)):
+            with self.assertRaises(ValueError, msg=(a, v)):
+                c(a, v)
+        self.assertIsNone(x32map.lookup("/-show/showfile/scene/100/safes"))
+
+    def test_routing_extras(self):
+        c = x32map.coerce
+        self.assertEqual(c("/outputs/main/16/pos", 8), ("i", 8))
+        self.assertEqual(c("/outputs/aes/02/pos", 0), ("i", 0))
+        self.assertEqual(c("/config/userrout/in/32", 168), ("i", 168))
+        self.assertEqual(c("/config/userrout/out/48", 208), ("i", 208))
+        for a, v in (("/outputs/aux/01/pos", 9), ("/config/userrout/in/01", 169), ("/config/userrout/out/01", 209)):
+            with self.assertRaises(ValueError, msg=(a, v)):
+                c(a, v)
+        for a in ("/config/userrout/in/33", "/config/userrout/out/49", "/outputs/aux/07/pos"):
+            self.assertIsNone(x32map.lookup(a), a)
 
     def test_plain_reason(self):
         with self.assertRaises(ValueError) as cm:

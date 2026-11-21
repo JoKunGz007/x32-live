@@ -64,7 +64,9 @@ class FakeDeskTests(unittest.TestCase):
     def test_answers_every_table_address(self):
         d = xp.X32("127.0.0.1", self.desk.port, 0.3)
         sample = x32map.all_addresses()[::37] + ["/-show/showfile/scene/099/name", "/-show/prepos/current",
-                                                 "/config/routing/IN/AUX", "/headamp/127/gain", "/fx/8/par/64"]
+                                                 "/config/routing/IN/AUX", "/headamp/127/gain", "/fx/8/par/64",
+                                                 "/config/chlink/31-32", "/config/talk/B/destmap",
+                                                 "/-show/showfile/scene/050/notes", "/-show/showfile/show/effects"]
         got = d.query_many(sample)
         d.close()
         self.assertEqual([a for a in sample if a not in got], [])
@@ -94,6 +96,36 @@ class FakeDeskTests(unittest.TestCase):
         self.assertAlmostEqual(self.desk.store["/ch/05/mix/fader"][1], 0.72, places=3)
         self.assertEqual(self.desk.store["/-show/prepos/current"], ["i", 9])
 
+    def test_scene_note_and_delete(self):
+        d = xp.X32("127.0.0.1", self.desk.port, 0.5)
+        d.send("/save", ("s", "scene"), ("i", 4), ("s", "Encore"), ("s", "last song"))
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/save", ["scene", 1]))
+        self.assertEqual(d.get("/-show/showfile/scene/004/notes"), ["last song"])
+        d.send("/-show/showfile/scene/004/safes", ("i", 0x106))
+        self.assertEqual(d.get("/-show/showfile/scene/004/safes"), [0x106])
+        d.send("/delete", ("s", "scene"), ("i", 4))
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/delete", ["scene", 1]))
+        self.assertEqual(d.get("/-show/showfile/scene/004/name"), [""])
+        self.assertEqual(d.get("/-show/showfile/scene/004/notes"), [""])
+        self.assertEqual(d.get("/-show/showfile/scene/004/hasdata"), [0])
+        self.assertEqual(d.get("/-show/showfile/scene/004/safes"), [0])
+        self.assertNotIn(4, self.desk.scenes)
+        d.send("/delete", ("s", "scene"), ("i", 0))               # scene 0 always exists
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/delete", ["scene", 0]))
+        d.close()
+
+    def test_link_talk_monitor_writes_are_stored(self):
+        d = xp.X32("127.0.0.1", self.desk.port, 0.5)
+        for a in ("/config/chlink/1-2", "/config/buslink/15-16", "/config/talk/enable", "/-stat/talk/A",
+                  "/config/solo/mono", "/config/talk/A/destmap", "/outputs/main/01/pos", "/config/userrout/in/01"):
+            self.assertEqual(d.get(a), [x32map.lookup(a).default], a)
+            d.send(a, ("i", 1))
+            self.assertEqual(d.get(a), [1], a)
+        d.send("/config/solo/level", ("f", 0.25))
+        self.assertEqual(d.get("/config/solo/level"), [0.25])
+        d.close()
+        self.assertEqual(self.desk.unknown, set())
+
     def test_recall_empty_slot_is_ignored(self):
         before = {a: list(v) for a, v in self.desk.store.items()}
         d = xp.X32("127.0.0.1", self.desk.port, 0.3)
@@ -112,6 +144,65 @@ class FakeDeskTests(unittest.TestCase):
         self.assertAlmostEqual(d.get("/ch/05/mix/fader")[0], 0.80, places=3)
         d.send("/-action/goscene", ("i", 0))
         self.assertAlmostEqual(d.get("/ch/05/mix/fader")[0], 0.72, places=3)
+        d.close()
+
+    def test_channel_library_save_load_delete(self):
+        d = xp.X32("127.0.0.1", self.desk.port, 0.5)
+        self.desk.store["/ch/05/eq/1/g"] = ["f", 0.8]
+        d.send("/save", ("s", "libchan"), ("i", 2), ("s", "Vox EQ"), ("i", 4))    # from ch 05 (id 4)
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/save", ["libchan", 1]))
+        self.assertEqual(d.get("/-libs/ch/003/name"), ["Vox EQ"])
+        self.assertEqual(d.get("/-libs/ch/003/hasdata"), [1])
+        d.send("/load", ("s", "libchan"), ("i", 2), ("i", 8), ("i", 16))       # EQ only onto ch 09
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/load", ["libchan", 1]))
+        self.assertAlmostEqual(d.get("/ch/09/eq/1/g")[0], 0.8, places=5)
+        self.assertEqual(d.get("/ch/09/config/name"), ["Kick"])                    # config bit not set
+        d.send("/load", ("s", "libchan"), ("i", 7), ("i", 8), ("i", 63))       # empty slot
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/load", ["libchan", 0]))
+        d.send("/delete", ("s", "libchan"), ("i", 2))
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/delete", ["libchan", 1]))
+        self.assertEqual(d.get("/-libs/ch/003/hasdata"), [0])
+        d.close()
+        self.assertEqual(self.desk.unknown, set())
+
+    def test_fx_and_routing_library(self):
+        d = xp.X32("127.0.0.1", self.desk.port, 0.5)
+        d.send("/save", ("s", "libfx"), ("i", 0), ("s", "Delay"), ("i", 2))       # demo FX 3 = DLY
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/save", ["libfx", 1]))
+        d.send("/load", ("s", "libfx"), ("i", 0), ("i", 0))                    # onto FX 1
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/load", ["libfx", 1]))
+        self.assertEqual(d.get("/fx/1/type"), [10])
+        self.assertEqual(d.get("/fx/1/par/04"), [4])
+        d.send("/load", ("s", "libfx"), ("i", 0), ("i", 5))                    # FX 6 has no delay
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/load", ["libfx", 0]))
+        d.send("/save", ("s", "librout"), ("i", 1), ("s", "Band"))
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/save", ["librout", 1]))
+        d.send("/outputs/main/02/src", ("i", 7))
+        d.send("/load", ("s", "librout"), ("i", 1))
+        self.assertEqual(d._recv(time.monotonic() + 1.0), ("/load", ["librout", 1]))
+        self.assertEqual(d.get("/outputs/main/02/src"), [0])
+        d.close()
+
+    def test_usb_recorder_clock_and_files(self):
+        d = xp.X32("127.0.0.1", self.desk.port, 0.5)
+        self.assertEqual(d.get("/-usb/dir/maxpos"), [4])
+        self.assertEqual(d.get("/-usb/dir/002/name"), ["Walk-in.wav"])
+        d.send("/-action/recselect", ("i", 2))
+        self.assertEqual(d.get("/-stat/tape/state"), [2])
+        self.assertEqual(d.get("/-stat/tape/file"), ["/Show/Walk-in.wav"])
+        time.sleep(1.3)
+        self.assertGreaterEqual(d.get("/-stat/tape/etime")[0], 1)
+        d.send("/-action/playtrack", ("i", 1))
+        self.assertEqual(d.get("/-usb/title"), ["Break music.wav"])
+        d.send("/-action/playtrack", ("i", -1))
+        d.send("/-action/playtrack", ("i", -1))                                # nothing before file 2 but a folder
+        self.assertEqual(d.get("/-usb/title"), ["Walk-in.wav"])
+        d.send("/-stat/tape/state", ("i", 4))                                  # record
+        self.assertRegex(d.get("/-stat/tape/file")[0], r"^/R_\d{8}-\d{6}\.wav$")
+        d.send("/-stat/tape/state", ("i", 0))
+        self.assertEqual(d.get("/-usb/dir/maxpos"), [5])
+        self.assertRegex(d.get("/-usb/dir/005/name")[0], r"^R_")
+        self.assertEqual(d.get("/-stat/tape/etime"), [0])
         d.close()
 
     def test_extra_meter_banks_have_the_right_count(self):

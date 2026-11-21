@@ -247,7 +247,8 @@ class ReadOnly(Base):
 
     def test_scenes_refused_read_only(self):
         c = self.loaded(self.page(pin="4321"))
-        for msg in ({"t": "scene", "op": "recall", "n": 1}, {"t": "scene", "op": "save", "n": 2, "name": "x", "note": ""}):
+        for msg in ({"t": "scene", "op": "recall", "n": 1}, {"t": "scene", "op": "save", "n": 2, "name": "x", "note": ""},
+                    {"t": "scene", "op": "delete", "n": 2}):
             c.send(msg)
             self.assertIn("Read-only", c.wait(lambda m: m.get("t") == "err")["msg"])
         c.send({"t": "scenes"})  # the list is a read: allowed read-only
@@ -290,6 +291,22 @@ class ReadOnly(Base):
         c.send({"t": "meters", "bank": None})
         c.send({"t": "ping"})
         c.wait(lambda m: m.get("t") == "pong")
+
+
+class ReadOnlyLibsUsb(Base):
+    def test_lists_work_controls_refused(self):
+        eng = self.loaded(self.page(pin="4321"))
+        self.desk.library("save", ["librout", 4, "Band"])
+        eng.send({"t": "libs", "kind": "rout"})
+        self.assertEqual(eng.wait(lambda m: m.get("t") == "libs", timeout=8)["list"], [{"n": 4, "name": "Band"}])
+        eng.send({"t": "usbfiles"})
+        self.assertEqual(len(eng.wait(lambda m: m.get("t") == "usbfiles", timeout=8)["list"]), 4)
+        for msg in ({"t": "lib", "op": "load", "kind": "rout", "n": 4}, {"t": "usb", "op": "play"},
+                    {"t": "usb", "op": "record"}, {"t": "set", "a": "/-stat/tape/state", "v": 4}):
+            eng.send(msg)
+            self.assertIn("Read-only", eng.wait(lambda m: m.get("t") == "err")["msg"])
+        time.sleep(0.2)
+        self.assertEqual(self.writes, [])
 
 
 class StaticFiles(Base):
@@ -419,8 +436,9 @@ class Writes(Base):
         eng = self.loaded(self.page(pin="4321"))
         eng.send({"t": "scenes"})
         m = eng.wait(lambda m: m.get("t") == "scenes", timeout=8)
-        self.assertEqual(m["list"], [{"n": 0, "name": "Soundcheck"}, {"n": 1, "name": "Show"},
-                                     {"n": 12, "name": "Encore"}])
+        self.assertEqual(m["list"], [{"n": 0, "name": "Soundcheck", "note": "demo"},
+                                     {"n": 1, "name": "Show", "note": "demo"},
+                                     {"n": 12, "name": "Encore", "note": ""}])
         self.assertTrue(m["complete"])
         self.assertEqual(self.writes, [])  # listing only reads
 
@@ -428,7 +446,8 @@ class Writes(Base):
         fakedesk.apply_demo_scenes(self.desk)
         self.desk.store["/ch/05/mix/fader"] = ["f", 0.2]
         c = self.loaded(self.page(bus=3, locked=True))
-        for msg in ({"t": "scene", "op": "recall", "n": 1}, {"t": "scene", "op": "save", "n": 2, "name": "x", "note": ""}):
+        for msg in ({"t": "scene", "op": "recall", "n": 1}, {"t": "scene", "op": "save", "n": 2, "name": "x", "note": ""},
+                    {"t": "scene", "op": "delete", "n": 1}):
             c.send(msg)
             self.assertIn("engineer", c.wait(lambda m: m.get("t") == "err")["msg"])
         c.send({"t": "scenes"})  # any role may read the list
@@ -444,11 +463,72 @@ class Writes(Base):
                     {"t": "scene", "op": "recall", "n": "1"}, {"t": "scene", "op": "recall", "n": True},
                     {"t": "scene", "op": "save", "n": 1, "name": "x" * 13, "note": ""},
                     {"t": "scene", "op": "save", "n": 1, "name": 5, "note": ""},
-                    {"t": "scene", "op": "delete", "n": 1}):
+                    {"t": "scene", "op": "delete", "n": 0},             # scene 0 always exists
+                    {"t": "scene", "op": "delete", "n": 100},
+                    {"t": "scene", "op": "copy", "n": 1}):
             eng.send(msg)
             eng.wait(lambda m: m.get("t") == "err")
         time.sleep(0.2)
         self.assertEqual(self.writes, [])
+
+    def test_scene_delete(self):
+        fakedesk.apply_demo_scenes(self.desk)
+        self.desk.save_scene(12, "Encore", "last one")
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "scenes"})
+        m = eng.wait(lambda m: m.get("t") == "scenes", timeout=8)
+        self.assertIn({"n": 12, "name": "Encore", "note": "last one"}, m["list"])
+        eng.send({"t": "scene", "op": "delete", "n": 12})
+        eng.wait(lambda m: m.get("t") == "scene" and m.get("op") == "delete" and m.get("n") == 12)
+        time.sleep(0.3)
+        self.assertIn(("/delete", ["scene", 12]), self.writes)
+        self.assertNotIn(12, self.desk.scenes)
+        self.assertEqual(self.desk.store["/-show/showfile/scene/012/hasdata"], ["i", 0])
+        time.sleep(0.5)  # the bridge re-reads the slot after a delete
+        eng.send({"t": "scenes"})
+        m = eng.wait(lambda m: m.get("t") == "scenes", timeout=8)
+        self.assertEqual([x["n"] for x in m["list"]], [0, 1])
+
+    def test_monitor_talk_link_routing_writes(self):
+        eng = self.loaded(self.page(pin="4321"))
+        mus = self.loaded(self.page(bus=3, locked=True))
+        values = [("/config/talk/enable", 1), ("/-stat/talk/A", 1), ("/config/talk/A/destmap", 5),
+                  ("/config/talk/B/level", 0.6), ("/config/solo/level", 0.4), ("/config/solo/source", 3),
+                  ("/config/solo/dim", 1), ("/config/chlink/3-4", 1), ("/config/buslink/1-2", 1),
+                  ("/config/linkcfg/eq", 1), ("/-show/showfile/scene/001/safes", 0x106),
+                  ("/-show/showfile/show/effects", 3), ("/outputs/main/02/pos", 8), ("/config/userrout/out/10", 207)]
+        for a, v in values:
+            mus.send({"t": "set", "a": a, "v": v})
+            self.assertIn("Bus 3", mus.wait(lambda m: m.get("t") == "err")["msg"], a)
+        time.sleep(0.2)
+        self.assertEqual(self.writes, [])
+        for a, v in values:
+            eng.send({"t": "set", "a": a, "v": v})
+        time.sleep(0.5)
+        for a, v in values:
+            self.assertAlmostEqual(self.desk.store[a][1], v, places=5, msg=a)
+        self.assertEqual(len(self.writes), len(values))
+        for a, v in (("/config/solo/source", 7), ("/config/talk/A/destmap", 1 << 18), ("/config/chlink/2-3", 1),
+                     ("/outputs/main/02/pos", 9), ("/-show/showfile/scene/001/notes", "x")):
+            eng.send({"t": "set", "a": a, "v": v})
+            eng.wait(lambda m: m.get("t") == "err")
+        time.sleep(0.2)
+        self.assertEqual(len(self.writes), len(values))
+
+    def test_link_rereads_both_strips(self):
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "get", "a": ["/ch/02/eq/1/g"]})
+        eng.wait(lambda m: m.get("t") == "upd" and "/ch/02/eq/1/g" in m["s"])
+        # the desk copies ch 1 onto ch 2 when linking; it may not say so over /xremote
+        self.desk.store["/ch/02/mix/fader"] = ["f", 0.33]
+        self.desk.store["/ch/02/eq/1/g"] = ["f", 0.8]
+        eng.send({"t": "set", "a": "/config/chlink/1-2", "v": 1})
+        eng.wait(lambda m: m.get("t") == "upd" and abs(m["s"].get("/ch/02/eq/1/g", 0) - 0.8) < 1e-3, timeout=4)
+        end = time.monotonic() + 3
+        while time.monotonic() < end and abs(self.bridge.hub.state.get("/ch/02/mix/fader", 0) - 0.33) > 1e-3:
+            time.sleep(0.05)
+        self.assertAlmostEqual(self.bridge.hub.state["/ch/02/mix/fader"], 0.33, places=3)
+        self.assertEqual(self.writes, [("/config/chlink/1-2", [1])])
 
     def test_engineer_writes_detail_values(self):
         eng = self.loaded(self.page(pin="4321"))
@@ -474,6 +554,108 @@ class Writes(Base):
         self.assertEqual(self.desk.store["/fx/1/par/03"], ["f", 0.25])
         eng.send({"t": "set", "a": "/fx/3/par/03", "v": 0.5})    # not a whole number
         self.assertIn("whole number", eng.wait(lambda m: m.get("t") == "err")["msg"])
+
+    def test_channel_library_save_list_load_delete(self):
+        eng = self.loaded(self.page(pin="4321"))
+        self.desk.store["/ch/05/eq/1/g"] = ["f", 0.8]
+        eng.send({"t": "lib", "op": "save", "kind": "ch", "n": 3, "name": "Vox EQ", "source": "/ch/05"})
+        eng.wait(lambda m: m.get("t") == "lib" and m.get("op") == "save")
+        time.sleep(0.6)
+        eng.send({"t": "libs", "kind": "ch"})
+        m = eng.wait(lambda m: m.get("t") == "libs", timeout=8)
+        self.assertEqual((m["kind"], m["list"], m["complete"]), ("ch", [{"n": 3, "name": "Vox EQ"}], True))
+        eng.send({"t": "get", "a": ["/ch/09/eq/1/g"]})
+        eng.wait(lambda m: m.get("t") == "upd" and "/ch/09/eq/1/g" in m["s"])
+        eng.send({"t": "lib", "op": "load", "kind": "ch", "n": 3, "target": "/ch/09", "scope": 16})
+        eng.wait(lambda m: m.get("t") == "upd" and abs(m["s"].get("/ch/09/eq/1/g", 0) - 0.8) < 1e-3, timeout=4)
+        self.assertEqual(self.desk.store["/ch/09/config/name"], ["s", "Kick"])
+        eng.send({"t": "lib", "op": "delete", "kind": "ch", "n": 3})
+        eng.wait(lambda m: m.get("t") == "lib" and m.get("op") == "delete")
+        time.sleep(0.6)
+        eng.send({"t": "libs", "kind": "ch"})
+        self.assertEqual(eng.wait(lambda m: m.get("t") == "libs", timeout=8)["list"], [])
+        self.assertEqual(self.writes, [("/save", ["libchan", 3, "Vox EQ", 4]), ("/load", ["libchan", 3, 8, 16]),
+                                       ("/delete", ["libchan", 3])])
+
+    def test_fx_and_routing_library(self):
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "lib", "op": "save", "kind": "fx", "n": 0, "name": "Delay", "source": "/fx/3"})
+        eng.send({"t": "lib", "op": "load", "kind": "fx", "n": 0, "target": "/fx/1"})
+        eng.send({"t": "lib", "op": "save", "kind": "rout", "n": 1, "name": "Band"})
+        eng.wait(lambda m: m.get("t") == "lib" and m.get("kind") == "rout")
+        time.sleep(0.3)
+        self.assertEqual(self.desk.store["/fx/1/type"], ["i", 10])
+        self.desk.store["/outputs/main/02/src"] = ["i", 7]
+        eng.send({"t": "lib", "op": "load", "kind": "rout", "n": 1})
+        eng.wait(lambda m: m.get("t") == "lib" and m.get("op") == "load" and m.get("kind") == "rout")
+        time.sleep(0.3)
+        self.assertEqual(self.desk.store["/outputs/main/02/src"], ["i", 0])
+        self.assertEqual(self.writes, [("/save", ["libfx", 0, "Delay", 2]), ("/load", ["libfx", 0, 0]),
+                                       ("/save", ["librout", 1, "Band"]), ("/load", ["librout", 1])])
+
+    def test_library_refused_and_bad_arguments(self):
+        mus = self.loaded(self.page(bus=3, locked=True))
+        for msg in ({"t": "lib", "op": "load", "kind": "rout", "n": 1},
+                    {"t": "lib", "op": "save", "kind": "fx", "n": 1, "name": "x", "source": "/fx/1"},
+                    {"t": "lib", "op": "delete", "kind": "ch", "n": 1}):
+            mus.send(msg)
+            self.assertIn("engineer", mus.wait(lambda m: m.get("t") == "err")["msg"])
+        mus.send({"t": "libs", "kind": "fx"})  # any role may read the list
+        mus.wait(lambda m: m.get("t") == "libs", timeout=8)
+        eng = self.loaded(self.page(pin="4321"))
+        for msg in ({"t": "lib", "op": "load", "kind": "mon", "n": 1},
+                    {"t": "lib", "op": "load", "kind": "rout", "n": 100},
+                    {"t": "lib", "op": "load", "kind": "rout", "n": "1"},
+                    {"t": "lib", "op": "load", "kind": "ch", "n": 1, "target": "/ch/05"},           # no scope
+                    {"t": "lib", "op": "load", "kind": "ch", "n": 1, "target": "/ch/05", "scope": 64},
+                    {"t": "lib", "op": "load", "kind": "ch", "n": 1, "target": "/ch/05", "scope": 0},
+                    {"t": "lib", "op": "load", "kind": "ch", "n": 1, "target": "/ch/33", "scope": 1},
+                    {"t": "lib", "op": "load", "kind": "ch", "n": 1, "target": 4, "scope": 1},
+                    {"t": "lib", "op": "load", "kind": "fx", "n": 1, "target": "/fx/9"},
+                    {"t": "lib", "op": "save", "kind": "fx", "n": 1, "name": "x"},                  # no source
+                    {"t": "lib", "op": "save", "kind": "rout", "n": 1, "name": "x" * 13},
+                    {"t": "lib", "op": "save", "kind": "rout", "n": 1, "name": ""},
+                    {"t": "lib", "op": "copy", "kind": "rout", "n": 1},
+                    {"t": "libs", "kind": "scene"}):
+            eng.send(msg)
+            eng.wait(lambda m: m.get("t") == "err")
+        time.sleep(0.2)
+        self.assertEqual(self.writes, [])
+
+    def test_usb_list_and_transport(self):
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "usbfiles"})
+        m = eng.wait(lambda m: m.get("t") == "usbfiles", timeout=8)
+        self.assertEqual((m["mounted"], m["path"], m["complete"]), (True, "Show", True))
+        self.assertEqual([x["name"] for x in m["list"]], list(fakedesk.DEMO_USB))
+        eng.send({"t": "get", "a": webmix.TAPE_READ})
+        eng.send({"t": "usb", "op": "select", "n": 2})
+        eng.wait(lambda m: m.get("t") == "upd" and m["s"].get("/-stat/tape/file") == "/Show/Walk-in.wav", timeout=4)
+        eng.wait(lambda m: m.get("t") == "upd" and (m["s"].get("/-stat/tape/etime") or 0) >= 1, timeout=4)
+        eng.send({"t": "usb", "op": "next"})
+        eng.wait(lambda m: m.get("t") == "upd" and m["s"].get("/-usb/title") == "Break music.wav", timeout=4)
+        eng.send({"t": "usb", "op": "stop"})
+        eng.send({"t": "usb", "op": "record"})
+        eng.wait(lambda m: m.get("t") == "upd" and str(m["s"].get("/-stat/tape/file", "")).startswith("/R_"),
+                 timeout=4)
+        eng.send({"t": "usb", "op": "stop"})
+        eng.wait(lambda m: m.get("t") == "usb" and m.get("op") == "stop" and len(eng.msgs) > 0)
+        time.sleep(0.3)
+        self.assertEqual(self.desk.store["/-usb/dir/maxpos"], ["i", 5])
+        self.assertEqual(self.writes, [("/-action/recselect", [2]), ("/-action/playtrack", [1]),
+                                       ("/-stat/tape/state", [0]), ("/-stat/tape/state", [4]),
+                                       ("/-stat/tape/state", [0])])
+        mus = self.loaded(self.page(bus=3, locked=True))
+        for msg in ({"t": "usb", "op": "record"}, {"t": "usb", "op": "play"}, {"t": "usb", "op": "next"},
+                    {"t": "set", "a": "/-stat/tape/state", "v": 4}):
+            mus.send(msg)
+            mus.wait(lambda m: m.get("t") == "err")
+        for msg in ({"t": "usb", "op": "eject"}, {"t": "usb", "op": "select", "n": 0},
+                    {"t": "usb", "op": "select", "n": "2"}, {"t": "usb", "op": "select", "n": 1000}):
+            eng.send(msg)
+            eng.wait(lambda m: m.get("t") == "err")
+        time.sleep(0.2)
+        self.assertEqual(len(self.writes), 5)
 
     def test_fx_type_change_reshapes_pars(self):
         eng = self.loaded(self.page(pin="4321"))
@@ -523,6 +705,82 @@ class Pieces(unittest.TestCase):
                 ("/xremote", 0, "engineer", 1)):
             with self.assertRaises(ValueError, msg=a):
                 ok(a, v, role, bus)
+
+    def test_new_values_engineer_only(self):
+        ok = webmix.check_write
+        for a, v in (("/config/talk/enable", 1), ("/config/chlink/1-2", 1), ("/config/solo/level", 0.5),
+                     ("/-stat/talk/B", 1), ("/-show/showfile/scene/003/safes", 2), ("/outputs/aux/01/pos", 3),
+                     ("/config/userrout/in/05", 3)):
+            self.assertEqual(ok(a, v, "engineer", 1)[1], v)
+            with self.assertRaises(ValueError, msg=a):
+                ok(a, v, "musician", 1)
+
+    def test_check_raw(self):
+        raw = webmix.check_raw
+        raw("/-action/goscene", [("i", 5)])
+        raw("/save", [("s", "scene"), ("i", 99), ("s", "Name"), ("s", "note")])
+        raw("/delete", [("s", "scene"), ("i", 1)])
+        for a, args in (("/-action/initall", [("i", 1)]),              # never: wipes the desk
+                        ("/-action/setip", [("i", 1)]),
+                        ("/copy", [("s", "scene"), ("i", 1), ("i", 2)]),  # not in the allowlist
+                        ("/load", [("s", "scene"), ("i", 1)]),
+                        ("/delete", [("s", "libmon"), ("i", 1)]),
+                        ("/delete", [("s", "scene"), ("i", 100)]),
+                        ("/delete", [("s", "scene"), ("i", True)]),
+                        ("/delete", [("s", "scene")]),
+                        ("/save", [("s", "scene"), ("i", 1), ("s", "a\nb"), ("s", "")]),
+                        ("/-action/goscene", [("f", 1.0)]),
+                        ("/ch/01/mix/fader", [("f", 0.5)])):
+            with self.assertRaises(ValueError, msg=(a, args)):
+                raw(a, args)
+        bridge_desk = webmix.DeskLink(None, "127.0.0.1", 9)  # the desk link refuses too
+        try:
+            with self.assertRaises(ValueError):
+                bridge_desk.send_raw("/-action/initall", ("i", 1))
+            self.assertEqual(bridge_desk.sent, [])
+        finally:
+            bridge_desk.x.close()
+
+    def test_check_raw_libraries_and_usb(self):
+        raw = webmix.check_raw
+        for a, args in (("/load", [("s", "libchan"), ("i", 0), ("i", 71), ("i", 63)]),
+                        ("/load", [("s", "libfx"), ("i", 99), ("i", 7)]),
+                        ("/load", [("s", "librout"), ("i", 5)]),
+                        ("/save", [("s", "libchan"), ("i", 1), ("s", "Vox"), ("i", 0)]),
+                        ("/save", [("s", "libfx"), ("i", 1), ("s", "Hall"), ("i", 3)]),
+                        ("/save", [("s", "librout"), ("i", 1), ("s", "Band")]),
+                        ("/delete", [("s", "libfx"), ("i", 99)]),
+                        ("/-action/playtrack", [("i", -1)]), ("/-action/playtrack", [("i", 1)]),
+                        ("/-action/recselect", [("i", 1)]), ("/-action/recselect", [("i", 999)])):
+            raw(a, args)
+        for a, args in (("/load", [("s", "libchan"), ("i", 0), ("i", 72), ("i", 63)]),   # no strip 72
+                        ("/load", [("s", "libchan"), ("i", 0), ("i", 0), ("i", 64)]),    # scope is 6 bits
+                        ("/load", [("s", "libchan"), ("i", 0), ("i", 0)]),               # scope missing
+                        ("/load", [("s", "libfx"), ("i", 0), ("i", 8)]),
+                        ("/load", [("s", "libfx"), ("i", 100), ("i", 0)]),
+                        ("/load", [("s", "librout"), ("i", 1), ("i", 1)]),
+                        ("/load", [("s", "libmon"), ("i", 1)]),
+                        ("/load", [("s", "snippet"), ("i", 1)]),
+                        ("/save", [("s", "libfx"), ("i", 1), ("s", "Hall")]),             # slot missing
+                        ("/save", [("s", "librout"), ("i", 1), ("s", "a\x07")]),
+                        ("/save", [("s", "snippet"), ("i", 1), ("s", "x")]),
+                        ("/-action/playtrack", [("i", 0)]), ("/-action/playtrack", [("i", 2)]),
+                        ("/-action/recselect", [("i", 0)]), ("/-action/recselect", [("i", 1000)]),
+                        ("/-action/recselect", [("s", "x")]),
+                        ("/-action/formatcard", [("i", 1)]), ("/-action/initlib", [("i", 1)]),
+                        ("/rename", [("s", "libchan"), ("i", 1), ("s", "x")])):
+            with self.assertRaises(ValueError, msg=(a, args)):
+                raw(a, args)
+
+    def test_usb_values(self):
+        ok = webmix.check_write
+        self.assertEqual(ok("/-stat/tape/state", 4, "engineer", 1), ("i", 4))
+        self.assertEqual(ok("/config/tape/gainL", 0.5, "engineer", 1), ("f", 0.5))
+        for a, v, role in (("/-stat/tape/state", 4, "musician"), ("/-stat/tape/state", 7, "engineer"),
+                           ("/-stat/tape/etime", 0, "engineer"), ("/-usb/dir/001/name", "x", "engineer"),
+                           ("/-libs/ch/001/name", "x", "engineer"), ("/-libs/fx/100/hasdata", 1, "engineer")):
+            with self.assertRaises(ValueError, msg=a):
+                ok(a, v, role, 1)
 
     def test_ws_frames_roundtrip(self):
         for n in (0, 5, 125, 126, 300, 70000):

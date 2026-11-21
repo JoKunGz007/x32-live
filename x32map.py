@@ -25,7 +25,11 @@ from collections import namedtuple
 Spec = namedtuple("Spec", "tag lo hi default writable group")
 
 GROUPS = ("ch", "auxin", "fxrtn", "bus", "mtx", "main", "dca", "headamp", "config", "stat",
-          "fx", "routing", "outputs", "show")
+          "fx", "routing", "outputs", "show", "libs", "usb")
+
+LIB_KINDS = {"ch": "ch", "fx": "fx", "rout": "r"}   # webmix kind -> /-libs/<kind>/ (p.48-49)
+USB_DIR_MAX = 999                                   # /-usb/dir/001..999 (p.59)
+TAPE_STATES = ("STOP", "PAUSE", "PLAY", "PAUSEREC", "REC", "FF", "REW")  # /-stat/tape/state 0..6 (p.65)
 
 _SPECS = {}
 _BY_GROUP = {g: [] for g in GROUPS}
@@ -174,10 +178,42 @@ def _build():
     for n in range(128):
         _f("headamp", "/headamp/%03d/gain" % n, 12 / 72)
         _i("headamp", "/headamp/%03d/phantom" % n, 0, 1, 0)
+    # Stereo links of odd/even pairs (reference 2, p.21). The address has an ASCII hyphen: /config/chlink/1-2.
+    for kind, pairs in (("chlink", 16), ("auxlink", 4), ("fxlink", 4), ("buslink", 8), ("mtxlink", 3)):
+        for k in range(pairs):
+            _i("config", "/config/%s/%d-%d" % (kind, 2 * k + 1, 2 * k + 2), 0, 1, 0)
     for n in range(1, 7):
         _i("config", "/config/mute/%d" % n, 0, 1, 0)
+    for leaf in ("hadly", "eq", "dyn", "fdrmute"):  # what a link also links (p.21)
+        _i("config", "/config/linkcfg/" + leaf, 0, 1, 0)
+    # Monitor / solo bus (reference 2, p.21), in the order the PDF prints them
+    p = "/config/solo"
+    _f("config", p + "/level", 0.5)                 # level 161 steps
+    _i("config", p + "/source", 0, 6, 1)            # OFF LR LR+C LRPFL LRAFL AUX56 AUX78
+    _f("config", p + "/sourcetrim", 0.5)            # linf -18..+18 dB
+    for leaf in ("chmode", "busmode", "dcamode"):   # 0 PFL, 1 AFL
+        _i("config", p + "/" + leaf, 0, 1, 0)
+    for leaf in ("exclusive", "followsel", "followsolo"):
+        _i("config", p + "/" + leaf, 0, 1, 0)
+    _f("config", p + "/dimatt", 0.5)                # linf -40..0 dB
+    for leaf in ("dim", "mono", "delay"):
+        _i("config", p + "/" + leaf, 0, 1, 0)
+    _f("config", p + "/delaytime", 0.0)             # linf 0.3..500 ms
+    for leaf in ("masterctrl", "mute", "dimpfl"):
+        _i("config", p + "/" + leaf, 0, 1, 0)
+    # Talkback (p.21): enable, source INT/EXT; per destination A/B: level, latch, dim, destmap (18-bit map)
+    _i("config", "/config/talk/enable", 0, 1, 0)
+    _i("config", "/config/talk/source", 0, 1, 0)
+    for side in ("A", "B"):
+        p = "/config/talk/" + side
+        _f("config", p + "/level", 0.5)
+        _i("config", p + "/latch", 0, 1, 0)
+        _i("config", p + "/dim", 0, 1, 0)
+        _i("config", p + "/destmap", 0, 262143, 0)
     for n in range(1, 81):
         _i("stat", "/-stat/solosw/%02d" % n, 0, 1, 0)
+    for side in ("A", "B"):  # the TALK A / TALK B buttons (p.65 /-stat/talk/[A...B])
+        _i("stat", "/-stat/talk/" + side, 0, 1, 0)
     for n in range(1, 9):
         p = "/fx/%d" % n
         _i("fx", p + "/type", 0, 60 if n <= 4 else 33, 0)
@@ -196,10 +232,44 @@ def _build():
         for n in range(1, count + 1):
             _i("outputs", "/outputs/%s/%02d/src" % (fam, n), 0, 76, 0)
             _i("outputs", "/outputs/%s/%02d/pos" % (fam, n), 0, 8, 6)
-    for n in range(100):  # read-only: changed by saving a scene, not by writing here
-        _s("show", "/-show/showfile/scene/%03d/name" % n, 12, "", writable=False)
-        _i("show", "/-show/showfile/scene/%03d/hasdata" % n, 0, 1, 0, writable=False)
+    # Show-level scene safes (reference 5, p.45-47): bitmaps, in /-show/showfile/show node order (after name).
+    for leaf, top in (("inputs", 255), ("mxsends", 65535), ("mxbuses", 255), ("console", 15), ("chan16", 65535),
+                      ("chan32", 65535), ("return", 65535), ("buses", 65535), ("lrmtxdca", 65535), ("effects", 255)):
+        _i("show", "/-show/showfile/show/" + leaf, 0, top, 0)
+    for n in range(100):
+        p = "/-show/showfile/scene/%03d" % n
+        # name, notes, hasdata: read-only, changed by saving (/save) or deleting (/delete) a scene
+        _s("show", p + "/name", 12, "", writable=False)
+        _s("show", p + "/notes", 100, "", writable=False)  # length limit not in the PDF [UNCONFIRMED]
+        _i("show", p + "/safes", 0, 510, 0)  # bit 1 Talkback .. bit 8 Routing I/O (bit 0 unused), p.47
+        _i("show", p + "/hasdata", 0, 1, 0, writable=False)
     _i("show", "/-show/prepos/current", 0, 99, 0, writable=False)
+    # Libraries (reference 5.1, p.48-49): channel, effect and routing presets, slots 001..100, read-only.
+    # They change only through /load, /save, /delete (webmix RAW_COMMANDS).
+    for kind in LIB_KINDS.values():
+        for n in range(1, 101):
+            p = "/-libs/%s/%03d" % (kind, n)
+            _i("libs", p + "/pos", 0, 100, 0, writable=False)
+            _s("libs", p + "/name", 32, "", writable=False)       # length limit not in the PDF [UNCONFIRMED]
+            _i("libs", p + "/type", -(2 ** 31), 2 ** 31 - 1, 0, writable=False)
+            _i("libs", p + "/flags", 0, 2 ** 31 - 1, 0, writable=False)
+            _i("libs", p + "/hasdata", 0, 1, 0, writable=False)
+    # USB recorder (reference 5.2, p.24, 59-60, 65): transport state is writable, the rest only reports.
+    _f("usb", "/config/tape/gainL", 0.2)                     # linf -6..+24 dB step 0.5 (0.2 = 0 dB)
+    _f("usb", "/config/tape/gainR", 0.2)
+    _i("usb", "/config/tape/autoplay", 0, 1, 0)              # play mode: single or folder
+    _i("usb", "/-stat/tape/state", 0, 6, 0)                  # Stop Pause Play PauseRec Rec FF REW
+    _s("usb", "/-stat/tape/file", 255, "", writable=False)    # e.g. "/dir000/R_20130105-205752.wav"
+    _i("usb", "/-stat/tape/etime", 0, 2 ** 31 - 1, 0, writable=False)        # seconds
+    _i("usb", "/-stat/tape/rtime", -(2 ** 31), 2 ** 31 - 1, 0, writable=False)  # seconds; -(dropouts+1)
+    _i("usb", "/-stat/usbmounted", 0, 1, 0, writable=False)
+    _s("usb", "/-usb/path", 255, "", writable=False)
+    _s("usb", "/-usb/title", 255, "", writable=False)
+    _i("usb", "/-usb/dir/dirpos", 0, 999, 0, writable=False)
+    _i("usb", "/-usb/dir/maxpos", 0, 999, 0, writable=False)
+    for n in range(1, USB_DIR_MAX + 1):
+        _s("usb", "/-usb/dir/%03d/type" % n, 255, "", writable=False)
+        _s("usb", "/-usb/dir/%03d/name" % n, 255, "", writable=False)  # "[name]" = a folder, "[..]" = up
 
 
 _build()
@@ -214,10 +284,52 @@ FX_TYPES_5_8 = (
     "GEQ2 GEQ TEQ2 TEQ DES2 DES P1A P1A2 PQ5 PQ5S WAVD LIM FAC FAC1M FAC2 LEC LEC2 ULC ULC2 ENH2 "
     "ENH EXC2 EXC IMG EDI SON AMP2 AMP DRV2 DRV PHAS FILT PAN SUB").split()
 
-# Integer (enum) parameters per FX type: {type name: {par number: (lo, hi)}} (reference 3.4).
-# Every other parameter is a float 0..1, also for the types reference 3.4 doesn't tabulate.
+# Integer (enum) parameters per FX type: {type name: {par number: (lo, hi)}}, every `i` row of the
+# tables in reference 3.4 (generated from them; lo 0, hi = options - 1). Every other parameter is a
+# float 0..1. Types without an entry have only floats.
 FX_INT_PARS = {
-    "DLY": {3: (0, 2), 4: (0, 8), 5: (0, 8)},  # Mode {ST, X, M}; Factor L/R (9 multipliers)
+    "4TAP": {7: (0, 8), 9: (0, 8), 11: (0, 8), 13: (0, 1), 14: (0, 1), 15: (0, 1)},
+    "VREV": {4: (0, 1), 5: (0, 1)},
+    "VRM": {13: (0, 1)},
+    "DLY": {3: (0, 2), 4: (0, 8), 5: (0, 8)},
+    "3TAP": {7: (0, 8), 10: (0, 8), 13: (0, 1), 14: (0, 1), 15: (0, 1)},
+    "DIMC": {1: (0, 1), 2: (0, 1), 3: (0, 1), 4: (0, 1), 5: (0, 1), 6: (0, 1), 7: (0, 1)},
+    "FILT": {5: (0, 3), 7: (0, 6), 13: (0, 1), 14: (0, 1)},
+    "ROTA": {7: (0, 1), 8: (0, 1)},
+    "D/RV": {2: (0, 13)},
+    "SUB": {1: (0, 1), 2: (0, 2), 6: (0, 1), 7: (0, 2)},
+    "D/CR": {2: (0, 13)},
+    "D/FL": {2: (0, 13)},
+    "MODD": {2: (0, 3), 8: (0, 1), 9: (0, 2)},
+    "DES": {5: (0, 1), 6: (0, 1)},
+    "DES2": {5: (0, 1), 6: (0, 1)},
+    "LIM": {7: (0, 1), 8: (0, 1)},
+    "P1A": {1: (0, 1), 4: (0, 3), 7: (0, 6), 9: (0, 2), 10: (0, 1)},
+    "P1A2": {1: (0, 1), 4: (0, 3), 7: (0, 6), 9: (0, 2), 10: (0, 1), 11: (0, 1), 14: (0, 3), 17: (0, 6),
+             19: (0, 2), 20: (0, 1)},
+    "PQ5": {1: (0, 1), 3: (0, 4), 5: (0, 10), 7: (0, 4), 9: (0, 1)},
+    "PQ5S": {1: (0, 1), 3: (0, 4), 5: (0, 10), 7: (0, 4), 9: (0, 1), 10: (0, 1), 12: (0, 4), 14: (0, 10),
+             16: (0, 4), 18: (0, 1)},
+    "CMB": {1: (0, 1), 2: (0, 5), 6: (0, 1), 8: (0, 1), 10: (0, 1), 11: (0, 13), 16: (0, 1), 19: (0, 1),
+            22: (0, 1), 25: (0, 1), 28: (0, 1), 29: (0, 2)},
+    "CMB2": {1: (0, 1), 2: (0, 5), 6: (0, 1), 8: (0, 1), 10: (0, 1), 11: (0, 13), 16: (0, 1), 19: (0, 1),
+             22: (0, 1), 25: (0, 1), 28: (0, 1), 29: (0, 2), 30: (0, 1), 31: (0, 5), 35: (0, 1), 37: (0, 1),
+             39: (0, 1), 40: (0, 13), 45: (0, 1), 48: (0, 1), 51: (0, 1), 54: (0, 1), 57: (0, 1), 58: (0, 2)},
+    "FAC": {1: (0, 1)},
+    "FAC2": {1: (0, 1), 8: (0, 1)},
+    "FAC1M": {1: (0, 1), 8: (0, 1)},
+    "LEC": {1: (0, 1), 4: (0, 1)},
+    "LEC2": {1: (0, 1), 4: (0, 1), 6: (0, 1), 9: (0, 1)},
+    "EDI": {1: (0, 1), 2: (0, 1), 3: (0, 1)},
+    "ULC": {1: (0, 1), 6: (0, 4)},
+    "ULC2": {1: (0, 1), 6: (0, 4), 7: (0, 1), 12: (0, 4)},
+    "SON": {1: (0, 1), 5: (0, 1)},
+    "ENH": {9: (0, 1)},
+    "ENH2": {9: (0, 1), 18: (0, 1)},
+    "EXC": {7: (0, 1)},
+    "EXC2": {7: (0, 1), 14: (0, 1)},
+    "AMP": {9: (0, 1)},
+    "AMP2": {9: (0, 1), 18: (0, 1)},
 }
 
 _FX_PAR = re.compile(r"^/fx/([1-8])/par/(\d\d)$")

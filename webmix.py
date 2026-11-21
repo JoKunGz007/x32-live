@@ -18,6 +18,61 @@ Safety (D-001, D-008):
     (printed at startup, or --pin). Without it a page is a musician page: it can
     only change the sends to one mix bus (an in-ear mix) and that bus's master.
   * A musician page can be locked to its bus; changing the bus then needs the PIN.
+  * Values are written only through the x32map.py table (check_write); whole-desk commands
+    (/save, /load, /delete, /-action/goscene|playtrack|recselect) only through RAW_COMMANDS (check_raw).
+
+Bridge API (JSON over the WebSocket at /ws; webmix/js/core.js is the page side)
+  page -> bridge
+    {t:"hello", pin?, bus?, locked?}   who this page is; answered with "hello"
+    {t:"auth", pin}                    become engineer;   {t:"lock", b}  musician page locked to bus b
+    {t:"bus", b}                       musician: switch to mix bus b (refused when locked)
+    {t:"set", a, v}                    write one x32map value (needs --allow-write; musician: own bus sends
+                                       and that bus's master only). Includes, engineer only:
+                                         monitor   /config/solo/* (level source sourcetrim chmode busmode
+                                                   dcamode exclusive followsel followsolo dimatt dim mono
+                                                   delay delaytime masterctrl mute dimpfl)
+                                         talkback  /config/talk/enable|source, /config/talk/A|B/level|latch|
+                                                   dim|destmap, the TALK buttons /-stat/talk/A|B (0/1)
+                                         links     /config/chlink/1-2..31-32, auxlink/1-2..7-8,
+                                                   fxlink/1-2..7-8, buslink/1-2..15-16, mtxlink/1-2..5-6,
+                                                   /config/linkcfg/hadly|eq|dyn|fdrmute
+                                         safes     /-show/showfile/scene/NNN/safes, /-show/showfile/show/
+                                                   inputs|mxsends|mxbuses|console|chan16|chan32|return|
+                                                   buses|lrmtxdca|effects
+                                         routing   /outputs/<fam>/NN/src|pos, /config/userrout/in|out/NN,
+                                                   /config/routing/...
+                                         USB       /-stat/tape/state 0..6, /config/tape/gainL|gainR|autoplay
+    {t:"get", a:[addresses]}           read values (<= 300); answered with "upd", later changes follow
+    {t:"scenes"}                       scene list (a read: any role, also read-only)
+    {t:"scene", op:"recall"|"save"|"delete", n, name?, note?}
+                                       engineer + --allow-write. save: name <= 12, note <= 100 chars.
+                                       delete: n 1..99 (scene 0 always exists)
+    {t:"libs", kind:"ch"|"fx"|"rout"}  library preset list (a read: any role, also read-only)
+    {t:"lib", op:"load", kind, n, target?, scope?}   engineer + --allow-write; n = slot 0..99.
+                                       ch: target strip path ("/ch/01".."/main/m"), scope 1..63 bits
+                                       0 head amp, 1 config, 2 gate, 3 compressor, 4 EQ, 5 sends.
+                                       fx: target "/fx/1".."/fx/8".  rout: no target (whole routing)
+    {t:"lib", op:"save", kind, n, name, source?}     name 1..12 chars; source as target (ch, fx)
+    {t:"lib", op:"delete", kind, n}
+    {t:"usbfiles"}                     USB stick folder listing (a read: any role, also read-only)
+    {t:"usb", op, n?}                  engineer + --allow-write. op: play stop pause record pauserec
+                                       ff rew (writes /-stat/tape/state), next prev (/-action/playtrack),
+                                       select n (/-action/recselect: play file n of the folder, 1..999)
+                                       Recorder values for get: /-stat/tape/state|file|etime|rtime,
+                                       /-stat/usbmounted, /-usb/path|title, /-usb/dir/dirpos|maxpos
+    {t:"meters", bank}                 extra meter bank 0..16 (not 5, 6) for this page; null = none
+    {t:"ping"}
+  bridge -> page
+    {t:"desk", online, loaded, ip, name, model, fw}   {t:"hello", role, write, bus, locked}
+    {t:"state", s:{addr: value}}  core set     {t:"upd", s:{...}}  changes
+    {t:"scenes", list:[{n, name, note}], complete}    {t:"scene", op, n, ok:true}
+    {t:"libs", kind, list:[{n, name}], complete}      {t:"lib", op, kind, n, ok:true}
+    {t:"usbfiles", mounted, path, list:[{n, name}], complete}  ("[name]" = folder)   {t:"usb", op, ok:true}
+    {t:"m", in, bus, main} meters (dB)        {t:"m", bank, v:[dB...]} extra bank
+    {t:"err", msg, a?, v?}  refused; v = the bridge's current value so the page can snap back
+    {t:"pong"}
+  There is no strip copy/paste command: the desk's /copy only copies stored scenes and library
+  presets, so the page copies a strip by reading its values (get) and writing them (set).
 
 Standard library only (D-002).
 """
@@ -140,6 +195,50 @@ def check_write(address, value, role, bus, fx_type=None):
         if not own:
             raise ValueError("this page can only change the mix for Bus %s" % bus)
     return x32map.coerce(address, value, fx_type)
+
+
+# Whole-desk commands the bridge may send (D-010): address -> {first string or None: (type tags, int ranges)}.
+# Each int argument must lie in its (lo, hi) range, in order; a set lists the only allowed values.
+# Nothing else that isn't an x32map value is ever written.
+_SLOT = (0, 99)  # scene / library preset index on the wire (reference 5, 5.1)
+RAW_COMMANDS = {
+    "/-action/goscene": {None: ("i", (_SLOT,))},                  # recall scene N (reference 5)
+    "/-action/playtrack": {None: ("i", ({-1, 1},))},              # USB: -1 previous, 1 next track (p.68)
+    "/-action/recselect": {None: ("i", ((1, 999),))},             # USB: play file N of the folder (p.69)
+    "/save": {"scene": ("siss", (_SLOT,)),                         # /save scene N name note
+              "libchan": ("sisi", (_SLOT, (0, 71))),               # /save libchan N name channel-id
+              "libfx": ("sisi", (_SLOT, (0, 7))),                  # /save libfx N name fx-slot (0 = FX1)
+              "librout": ("sis", (_SLOT,))},                       # /save librout N name
+    "/load": {"libchan": ("siii", (_SLOT, (0, 71), (0, 63))),      # /load libchan N channel-id scope
+              "libfx": ("sii", (_SLOT, (0, 7))),                   # /load libfx N fx-slot
+              "librout": ("si", (_SLOT,))},                        # /load librout N
+    "/delete": {k: ("si", (_SLOT,)) for k in ("scene", "libchan", "libfx", "librout")},
+}
+
+
+def check_raw(address, args):
+    """args: [(tag, value), ...] for a whole-desk command. Raises ValueError unless RAW_COMMANDS allows it."""
+    if address not in RAW_COMMANDS:
+        raise ValueError("not a command this bridge sends: %r" % (address,))
+    forms = RAW_COMMANDS[address]
+    first = args[0][1] if args and args[0][0] == "s" else None
+    if first not in forms:
+        raise ValueError("%s can't be used on %r" % (address, first))
+    tags, ranges = forms[first]
+    if "".join(t for t, _ in args) != tags:
+        raise ValueError("wrong arguments for %s" % address)
+    ints = [v for t, v in args if t == "i"]
+    for v, r in zip(ints, ranges):
+        if isinstance(v, bool) or not isinstance(v, int) or not (v in r if isinstance(r, set) else r[0] <= v <= r[1]):
+            raise ValueError("number out of range for %s %s" % (address, first or ""))
+    for t, v in args:
+        if t == "s" and (not isinstance(v, str) or any(ord(c) < 32 for c in v)):
+            raise ValueError("bad text for %s" % address)
+
+
+_LINK = re.compile(r"^/config/(ch|aux|fx|bus|mtx)link/(\d+)-(\d+)$")
+_LINK_STRIP = {"ch": "/ch", "aux": "/auxin", "fx": "/fxrtn", "bus": "/bus", "mtx": "/mtx"}
+LINK_REREAD_S = 0.5  # after linking a pair, re-read both strips (the desk copies one side to the other)
 
 
 def meter_dbs(levels):
@@ -416,6 +515,14 @@ class Hub:
             self.scene(client, msg)
         elif t == "scenes":
             self.scenes(client)
+        elif t == "libs":
+            self.libs(client, msg.get("kind"))
+        elif t == "lib":
+            self.lib(client, msg)
+        elif t == "usbfiles":
+            self.usbfiles(client)
+        elif t == "usb":
+            self.usb(client, msg)
         elif t == "meters":
             self.meters_bank(client, msg.get("bank"))
         elif t == "ping":
@@ -451,6 +558,15 @@ class Hub:
                 pars = sorted({a for c in self.clients for a in c.wants if a.startswith(prefix)})
             if pars:
                 self.desk.schedule(FX_REREAD_S, extra=pars)
+        link = _LINK.match(address)
+        if link and v:  # linking copies one strip's settings to the other: re-read both strips
+            base = _LINK_STRIP[link.group(1)]
+            prefixes = tuple("%s/%02d/" % (base, int(link.group(k))) for k in (2, 3))
+            with self.lock:
+                wanted = {a for c in self.clients for a in c.wants}
+            again = sorted(a for a in set(ADDRESSES) | wanted if a.startswith(prefixes))
+            if again:
+                self.desk.schedule(LINK_REREAD_S, extra=again)
 
     # -- detail values on demand
     def get(self, client, addresses):
@@ -477,11 +593,11 @@ class Hub:
             self.desk.request(stale)
 
     # -- scenes: recall/save are engineer only and need --allow-write; the list is a read
-    def _scene_refused(self, client):
+    def _scene_refused(self, client, what="Scenes"):
         if not self.allow_write:
             client.send({"t": "err", "msg": "Read-only: the bridge was started without --allow-write."})
         elif client.role != "engineer":
-            client.send({"t": "err", "msg": "Scenes need the engineer PIN."})
+            client.send({"t": "err", "msg": "%s need the engineer PIN." % what})
         elif not self.online or self.desk is None:
             client.send({"t": "err", "msg": "Desk not answering; nothing changed."})
         else:
@@ -496,8 +612,7 @@ class Hub:
             client.send({"t": "err", "msg": "Scene number is 0 to 99."})
             return
         if op == "recall":
-            self.desk.write("/-action/goscene", "i", n)
-            self.writes_sent += 1
+            self._raw("/-action/goscene", ("i", n))
             self.desk.schedule(0.5, core=True, extra=[PREPOS])
             self.desk.schedule(2.5, core=True, extra=[PREPOS])
         elif op == "save":
@@ -506,13 +621,23 @@ class Hub:
                     or any(ord(c) < 32 for c in name + note):
                 client.send({"t": "err", "msg": "Scene name is up to 12 characters, note up to 100."})
                 return
-            self.desk.send_raw("/save", ("s", "scene"), ("i", n), ("s", name), ("s", note))
-            self.writes_sent += 1
+            self._raw("/save", ("s", "scene"), ("i", n), ("s", name), ("s", note))
+            self.desk.schedule(0.4, extra=_scene_slot(n))
+        elif op == "delete":
+            if n == 0:  # reference 5: scene 0 always exists
+                client.send({"t": "err", "msg": "Scene 0 can't be deleted."})
+                return
+            self._raw("/delete", ("s", "scene"), ("i", n))
             self.desk.schedule(0.4, extra=_scene_slot(n))
         else:
             client.send({"t": "err", "msg": "Unknown scene action."})
             return
         client.send({"t": "scene", "op": op, "n": n, "ok": True})
+
+    def _raw(self, address, *args):
+        check_raw(address, list(args))  # raises on anything RAW_COMMANDS doesn't allow
+        self.desk.send_raw(address, *args)
+        self.writes_sent += 1
 
     def scenes(self, client):
         # listing only reads, so it works read-only and for any role
@@ -521,24 +646,157 @@ class Hub:
             return
         threading.Thread(target=self._scene_list, args=(client,), daemon=True).start()
 
-    def _scene_list(self, client):
-        addrs = [a for n in range(100) for a in _scene_slot(n)]
+    def _read_wait(self, client, addrs):
+        """Ask the desk for addrs and wait (up to SCENES_WAIT_S) for fresh answers. -> True if all came."""
         t0 = time.monotonic()
         self.desk.request(addrs)
         while time.monotonic() - t0 < SCENES_WAIT_S and client.alive:
             with self.lock:
-                done = all(self.stamp.get(a, -1e9) >= t0 for a in addrs)
-            if done:
-                break
+                if all(self.stamp.get(a, -1e9) >= t0 for a in addrs):
+                    return True
             time.sleep(0.05)
+        with self.lock:
+            return all(self.stamp.get(a, -1e9) >= t0 for a in addrs)
+
+    def _scene_list(self, client):
+        addrs = [a for n in range(100) for a in _scene_slot(n)]
+        complete = self._read_wait(client, addrs)
         out = []
         with self.lock:
-            complete = all(self.stamp.get(a, -1e9) >= t0 for a in addrs)
             for n in range(100):
-                name, has = (self.state.get(a) for a in _scene_slot(n))
+                name, note, has = (self.state.get(a) for a in _scene_slot(n))
+                if has or name:
+                    out.append({"n": n, "name": name or "", "note": note or ""})
+        client.send({"t": "scenes", "list": out, "complete": complete})
+
+    # -- libraries (channel / effect / routing presets): the list is a read, load/save/delete
+    #    are engineer + --allow-write and go out only through RAW_COMMANDS
+    def _desk_or_err(self, client):
+        if not self.online or self.desk is None:
+            client.send({"t": "err", "msg": "Desk not answering."})
+            return False
+        return True
+
+    def libs(self, client, kind):
+        if kind not in LIB_WIRE:
+            client.send({"t": "err", "msg": "Library kind is ch, fx or rout."})
+        elif self._desk_or_err(client):
+            threading.Thread(target=self._lib_list, args=(client, kind), daemon=True).start()
+
+    def _lib_list(self, client, kind):
+        addrs = [a for n in range(100) for a in _lib_slot(kind, n)]
+        complete = self._read_wait(client, addrs)
+        out = []
+        with self.lock:
+            for n in range(100):
+                name, has = (self.state.get(a) for a in _lib_slot(kind, n))
                 if has or name:
                     out.append({"n": n, "name": name or ""})
-        client.send({"t": "scenes", "list": out, "complete": complete})
+        client.send({"t": "libs", "kind": kind, "list": out, "complete": complete})
+
+    def lib(self, client, msg):
+        op, kind, n = msg.get("op"), msg.get("kind"), msg.get("n")
+        if self._scene_refused(client, "Libraries"):
+            return
+        if kind not in LIB_WIRE:
+            client.send({"t": "err", "msg": "Library kind is ch, fx or rout."})
+            return
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 99:
+            client.send({"t": "err", "msg": "Library slot is 0 to 99."})
+            return
+        wire = LIB_WIRE[kind]
+        target = None
+        if op in ("load", "save") and kind != "rout":
+            key = "target" if op == "load" else "source"
+            target = _strip_id(msg.get(key)) if kind == "ch" else _fx_index(msg.get(key))
+            if target is None:
+                client.send({"t": "err", "msg": "Pick a channel strip." if kind == "ch" else "Pick FX slot 1 to 8."})
+                return
+        if op == "load":
+            args = [("s", wire), ("i", n)]
+            if kind == "ch":
+                scope = msg.get("scope")
+                if isinstance(scope, bool) or not isinstance(scope, int) or not 1 <= scope <= 63:
+                    client.send({"t": "err", "msg": "Choose what to load (scope 1 to 63)."})
+                    return
+                args += [("i", target), ("i", scope)]
+            elif kind == "fx":
+                args.append(("i", target))
+            self._raw("/load", *args)
+            again = self._after_load(kind, msg.get("target"))
+            for delay in (0.5, 2.0):  # the load may finish after the desk's reply (reference 5.1)
+                self.desk.schedule(delay, extra=again)
+        elif op == "save":
+            name = msg.get("name", "")
+            if not isinstance(name, str) or not name or len(name) > 12 or any(ord(c) < 32 for c in name):
+                client.send({"t": "err", "msg": "Preset name is 1 to 12 characters."})
+                return
+            args = [("s", wire), ("i", n), ("s", name)] + ([("i", target)] if target is not None else [])
+            self._raw("/save", *args)
+            self.desk.schedule(0.4, extra=_lib_slot(kind, n))
+        elif op == "delete":
+            self._raw("/delete", ("s", wire), ("i", n))
+            self.desk.schedule(0.4, extra=_lib_slot(kind, n))
+        else:
+            client.send({"t": "err", "msg": "Unknown library action."})
+            return
+        client.send({"t": "lib", "op": op, "kind": kind, "n": n, "ok": True})
+
+    def _after_load(self, kind, target):
+        """What to re-read after a preset load: the core set and what pages asked for, under the target."""
+        if kind == "rout":
+            prefixes = ("/config/routing/", "/config/userrout/", "/outputs/")
+        else:
+            prefixes = (target + "/",)
+        with self.lock:
+            wanted = {a for c in self.clients for a in c.wants}
+        return sorted(a for a in set(ADDRESSES) | wanted if a.startswith(prefixes))
+
+    # -- USB recorder: the file list is a read; transport is engineer + --allow-write
+    def usbfiles(self, client):
+        if self._desk_or_err(client):
+            threading.Thread(target=self._usb_list, args=(client,), daemon=True).start()
+
+    def _usb_list(self, client):
+        head = ["/-stat/usbmounted", "/-usb/path", "/-usb/dir/maxpos"]
+        complete = self._read_wait(client, head)
+        with self.lock:
+            top = self.state.get("/-usb/dir/maxpos")
+        top = top if isinstance(top, int) and 0 < top <= x32map.USB_DIR_MAX else 0
+        names = ["/-usb/dir/%03d/name" % n for n in range(1, top + 1)]
+        if names:
+            complete = self._read_wait(client, names) and complete
+        with self.lock:
+            mounted, path = self.state.get("/-stat/usbmounted"), self.state.get("/-usb/path")
+            out = [{"n": n, "name": self.state.get(a) or ""} for n, a in enumerate(names, 1)]
+        client.send({"t": "usbfiles", "mounted": bool(mounted), "path": path or "", "list": out,
+                     "complete": complete})
+
+    def usb(self, client, msg):
+        op = msg.get("op")
+        if self._scene_refused(client, "USB recorder controls"):
+            return
+        if op in TAPE_OPS:
+            tag, v = check_write(TAPE_STATE, TAPE_OPS[op], client.role, client.bus)
+            self.desk.write(TAPE_STATE, tag, v)
+            self.writes_sent += 1
+            with self.lock:
+                self.state[TAPE_STATE] = v
+                self.written_at[TAPE_STATE] = self.stamp[TAPE_STATE] = time.monotonic()
+            self._push_upd({TAPE_STATE: v}, skip=client)
+        elif op in ("next", "prev"):
+            self._raw("/-action/playtrack", ("i", 1 if op == "next" else -1))
+        elif op == "select":
+            n = msg.get("n")
+            if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= x32map.USB_DIR_MAX:
+                client.send({"t": "err", "msg": "File number is 1 to %d." % x32map.USB_DIR_MAX})
+                return
+            self._raw("/-action/recselect", ("i", n))
+        else:
+            client.send({"t": "err", "msg": "Unknown recorder action."})
+            return
+        self.desk.schedule(0.3, extra=TAPE_READ)
+        client.send({"t": "usb", "op": op, "ok": True})
 
     def meters_bank(self, client, bank):
         if bank is None:
@@ -555,7 +813,38 @@ PREPOS = "/-show/prepos/current"
 
 
 def _scene_slot(n):
-    return ["/-show/showfile/scene/%03d/name" % n, "/-show/showfile/scene/%03d/hasdata" % n]
+    """What the scene list reads per slot (300 reads for 100 slots, ~0.4 s on the practice desk)."""
+    p = "/-show/showfile/scene/%03d/" % n
+    return [p + "name", p + "notes", p + "hasdata"]
+
+
+LIB_WIRE = {"ch": "libchan", "fx": "libfx", "rout": "librout"}  # page kind -> /load|/save|/delete first arg
+TAPE_STATE = "/-stat/tape/state"
+TAPE_OPS = {"stop": 0, "pause": 1, "play": 2, "pauserec": 3, "record": 4, "ff": 5, "rew": 6}  # p.65
+TAPE_READ = [TAPE_STATE, "/-stat/tape/file", "/-stat/tape/etime", "/-stat/tape/rtime", "/-usb/title",
+             "/-usb/dir/dirpos"]
+# strip path -> strip id 0..71 (reference 1.1): /load|/save libchan take the id
+_STRIP_IDS = {p: i for i, p in enumerate(
+    ["/ch/%02d" % n for n in range(1, 33)] + ["/auxin/%02d" % n for n in range(1, 9)]
+    + ["/fxrtn/%02d" % n for n in range(1, 9)] + ["/bus/%02d" % n for n in range(1, 17)]
+    + ["/mtx/%02d" % n for n in range(1, 7)] + ["/main/st", "/main/m"])}
+
+
+def _strip_id(path):
+    return _STRIP_IDS.get(path) if isinstance(path, str) else None
+
+
+def _fx_index(path):
+    """"/fx/1".."/fx/8" -> 0..7 (the FX slot index /load|/save libfx take), else None."""
+    m = re.fullmatch(r"/fx/([1-8])", path) if isinstance(path, str) else None
+    return int(m.group(1)) - 1 if m else None
+
+
+def _lib_slot(kind, n):
+    """What the library list reads per preset. Wire slot n (0..99) is /-libs/<k>/n+1: the PDF numbers
+    /-libs 001..100 and /load|/save|/delete 000..099 [mapping UNCONFIRMED]."""
+    p = "/-libs/%s/%03d/" % (x32map.LIB_KINDS[kind], n + 1)
+    return [p + "name", p + "hasdata"]
 
 
 def _bus(v, default):
@@ -614,6 +903,7 @@ class DeskLink:
         self._send(address, (tag, value))
 
     def send_raw(self, address, *args):
+        check_raw(address, list(args))  # only RAW_COMMANDS, even if a caller forgot to check
         self._send(address, *args)
 
     def request(self, addresses):
