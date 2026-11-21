@@ -32,3 +32,16 @@
   .scn-list { flex: 1 1 55%; min-height: 0; }
   .scn-panel { flex: 0 0 40%; }
 }
+/* notes in the list, delete, safes */
+.scn-row { min-height: var(--btn); }
+.scn-row .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.scn-row .txt .nm { flex: none; }
+.scn-row .note { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scn-delete { background: #2a1416; border-color: var(--mute); white-space: normal; }
+.scn-safes-box, .scn-show-box { background: var(--panel); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.scn-safes-box h3 { margin: 0; font-size: 14px; }
+.scn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.scn-panel .scn-chips button { width: auto; flex: 0 1 auto; min-width: 0; font-size: 13px; padding: 0 10px; }
+.scn-show summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: var(--btn); display: flex; align-items: center; }
+.scn-show h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--dim); }
+.scn-show > .scn-hint { margin-bottom: 4px; }

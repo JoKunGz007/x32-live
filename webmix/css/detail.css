@@ -11,6 +11,8 @@
 .det .dsubs { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .det .dsubs button { flex: none; min-width: 64px; }
 .det .dsubs button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* phones: sub-tabs wrap so Tools is never off-screen */
+@media (max-width: 600px) { .det .dsubs { flex-wrap: wrap; overflow-x: visible; } .det .dsubs button { flex: 1 1 auto; min-width: 0; padding: 0 6px; } }
 .det .dbody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
   padding: 6px; overscroll-behavior: contain; }
 
@@ -108,3 +110,21 @@
   .det .sname { flex-basis: calc(100% - 70px); }
   .det .knob { width: 64px; }
 }
+
+/* Tools sub-tab: link, copy/paste, channel library */
+.det .tools .why { background: #3a2a10; color: #ffd8a8; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 14px; }
+.det .tools .why[hidden] { display: none; }
+.det .tools h4.sub { margin: 8px 0 4px; }
+.det .tools .hold.wide { min-width: 150px; font-weight: 700; }
+.det .tools .hold.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.det .tools .hold.lcfg { min-width: 120px; }
+.det .tools .hold.del { border-color: var(--mute); }
+.det .tools .lstate { flex: 1 1 160px; min-width: 0; font-size: 14px; }
+.det .tools .chks { gap: 4px 6px; }
+.det .tools .chk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: #0d0f12; font-size: 14px; cursor: pointer; }
+.det .tools .chk input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.det .tools .clipinfo { font-size: 14px; color: var(--text); }
+.det .tools .libsel { flex: 1 1 180px; min-width: 0; max-width: 100%; }
+.det .tools input.name { flex: 1 1 140px; width: auto; min-width: 0; }
+.det .tools button:disabled { opacity: .55; }

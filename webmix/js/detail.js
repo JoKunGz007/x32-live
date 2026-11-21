@@ -234,6 +234,7 @@ function subTabs(i) {
   if (i.dyn) t.push({ id: "dyn", label: "Dynamics" });
   if (i.eqBands) t.push({ id: "eq", label: "EQ" });
   if (i.busSends || i.mtxSends) t.push({ id: "sends", label: i.busSends ? "Sends" : "Mtx sends" });
+  if (i.kind !== "dca") t.push({ id: "tools", label: "Tools" });   // link, copy/paste, channel library
   return t;
 }
 function curSub() { const t = subTabs(info), id = C.load("detsub", "cfg"); return (t.find(x => x.id === id) || t[0]).id; }
@@ -260,7 +261,7 @@ function renderBody() {
     b.onclick = () => { C.store("detsub", t.id); renderBody(); };
     subBar.appendChild(b);
   }
-  const build = { cfg: tabConfig, gate: tabGate, dyn: tabDyn, eq: tabEq, sends: tabSends }[id];
+  const build = { cfg: tabConfig, gate: tabGate, dyn: tabDyn, eq: tabEq, sends: tabSends, tools: tabTools }[id];
   try { body.appendChild(build(info)); } catch (e) { console.error(e); }
   C.want(need);
   C.applyEditable();
@@ -570,6 +571,230 @@ function tabSends(i) {
     C.own(r, C.bind(a.on, v => r.classList.toggle("off", !v)));
     r.appendChild(row); box.appendChild(r);
   }
+  return box;
+}
+
+// ------------------------------------------------------------ 6. Tools: link, copy/paste, channel library (D-010)
+// Whole-strip actions need engineer + --allow-write and a press-and-hold. Raw library commands have no
+// address, so their buttons are marked read-only here (data-act), not by C.applyEditable().
+const canAct = () => C.role === "engineer" && C.canWrite && C.desk.online && C.wsOk;
+const actWhy = () => canAct() ? "" : C.role === "engineer" ? C.whyNot() : "Needs the engineer PIN.";
+function act(fn) { return () => { if (!canAct()) { C.toast(actWhy()); return; } fn(); }; }
+function markActs(host) { const ro = !canAct(); host.querySelectorAll("[data-act]").forEach(b => b.classList.toggle("ro", ro)); }
+const pad3 = n => String(n).padStart(3, "0");
+const jsonLoad = (k, d) => { try { const v = JSON.parse(C.load(k, "null")); return v ?? d; } catch (e) { return d; } };
+function check(label, on, onChange) {
+  const w = el("label", "chk"), c = el("input"); c.type = "checkbox"; c.checked = !!on;
+  c.onchange = () => onChange(c.checked); w.append(c, el("span", "", label)); return w;
+}
+
+// -- link (/config/<kind>link/O-E, reference 1.x; what the desk copies on link is not documented)
+const LINK = { ch: "chlink", auxin: "auxlink", fxrtn: "fxlink", bus: "buslink", mtx: "mtxlink" };
+const LINKCFG = [["hadly", "Delay + preamp"], ["eq", "EQ"], ["dyn", "Dynamics"], ["fdrmute", "Fader + mute"]];
+function linkPanel(i) {
+  const o = i.n % 2 ? i.n : i.n - 1, a = "/config/" + LINK[i.kind] + "/" + o + "-" + (o + 1);
+  const A = C.strip(i.kind, o).fallback, B = C.strip(i.kind, o + 1).fallback;
+  need.push(a);
+  const g = el("section", "grp tlink"); g.appendChild(el("h4", "", "Link " + A + " + " + B));
+  const state = el("div", "lstate");
+  const hb = C.holdButton("Hold to link", act(() => C.set(a, num(a, 0) ? 0 : 1)));
+  hb.dataset.a = a; hb.classList.add("wide");
+  C.own(hb, C.bind(a, v => {
+    hb.classList.toggle("on", !!v); hb.querySelector(".lbl").textContent = v ? "Hold to unlink" : "Hold to link";
+    state.textContent = v ? "Linked: " + A + " and " + B + " work as one stereo pair." : "Not linked.";
+  }));
+  const r1 = el("div", "row"); r1.append(hb, state); g.appendChild(r1);
+  g.appendChild(el("div", "hint", "Linking copies settings across the pair on the desk (one side's settings replace the other's)."));
+  g.appendChild(el("h4", "sub", "A link also links (all linked pairs on the desk)"));
+  const r2 = el("div", "row");
+  for (const [k, l] of LINKCFG) {
+    const ca = "/config/linkcfg/" + k; need.push(ca);
+    const b = C.holdButton(l, act(() => C.set(ca, num(ca, 0) ? 0 : 1)), { ms: 700 });
+    b.dataset.a = ca; b.classList.add("lcfg");
+    C.own(b, C.bind(ca, v => { b.classList.toggle("on", !!v); b.querySelector(".lbl").textContent = l + (v ? ": on" : ": off"); }));
+    r2.appendChild(b);
+  }
+  g.appendChild(r2);
+  g.appendChild(el("div", "hint", "Hold to change. Lit parts follow each other on a linked pair."));
+  return g;
+}
+
+// -- copy / paste of strip sections (page-side get + set: the desk's /copy doesn't do strips)
+const CH_PRE = ["/preamp/trim", "/preamp/invert", "/preamp/hpon", "/preamp/hpslope", "/preamp/hpf", "/delay/on", "/delay/time"];
+const GATE_LEAVES = ["on", "mode", "thr", "range", "attack", "hold", "release", "keysrc", "filter/on", "filter/type", "filter/f"].map(x => "/gate/" + x);
+const DYN_LEAVES = ["on", "mode", "det", "env", "thr", "ratio", "knee", "mgain", "attack", "hold", "release", "pos", "mix", "auto",
+  "filter/on", "filter/type", "filter/f"].map(x => "/dyn/" + x);
+const SECTIONS = [
+  { id: "pre", label: "Preamp", def: true, leaves: i => i.kind === "ch" ? CH_PRE : i.kind === "auxin" ? CH_PRE.slice(0, 2) : i.kind === "mtx" ? ["/config/preamp/invert"] : [] },
+  { id: "gate", label: "Gate", def: true, leaves: i => i.gate ? GATE_LEAVES : [] },
+  { id: "dyn", label: "Dynamics", def: true, leaves: i => i.dyn ? DYN_LEAVES.concat(["ch", "bus"].includes(i.kind) ? ["/dyn/keysrc"] : []) : [] },
+  { id: "eq", label: "EQ", def: true, leaves: i => i.eqBands ? ["/eq/on"].concat(Array.from({ length: i.eqBands }, (_, b) => ["type", "f", "g", "q"].map(x => "/eq/" + (b + 1) + "/" + x)).flat()) : [] },
+  { id: "sends", label: "Sends", def: true, leaves: i => {
+    const out = [];
+    for (let b = 1; b <= (i.busSends || i.mtxSends); b++) { const s = C.sendAddrs(i, b); for (const a of [s.on, s.level, s.pan, s.type]) if (a) out.push(a.slice(i.prefix.length)); }
+    return out; } },
+  { id: "cfg", label: "Name + colour", def: false, leaves: () => ["/config/name", "/config/icon", "/config/color"] },
+];
+let clip = jsonLoad("detclip", null);       // {kind, n, label, secs:[id], v:{leaf: value}}
+if (!clip || typeof clip !== "object" || !clip.v || !C.KINDS[clip.kind]) clip = null;
+let secOn = jsonLoad("detsecs", null);
+if (!secOn || typeof secOn !== "object") secOn = Object.fromEntries(SECTIONS.map(s => [s.id, s.def]));
+const secLabels = ids => ids.map(id => (SECTIONS.find(s => s.id === id) || {}).label || id).join("+");
+
+// ask the bridge for every address (bypassing want()'s 20 s dedupe) and wait until all are in C.S
+function fetchAll(addrs) {
+  return new Promise(res => {
+    for (let k = 0; k < addrs.length; k += 300) if (!C.send({ t: "get", a: addrs.slice(k, k + 300) })) { res(false); return; }
+    C.want(addrs);   // re-asked after a reconnect, like the sub-tabs
+    let bad = false; const t0 = Date.now();
+    const unsub = C.onMsg("err", m => { if (/^Unknown value/.test(m.msg || "")) bad = true; });
+    const tick = () => {
+      const left = addrs.some(a => !(a in C.S)), dt = Date.now() - t0;
+      if (bad || (!left && dt >= 300) || dt > 4000) { unsub(); res(!bad && !left); } else setTimeout(tick, 50);
+    };
+    tick();
+  });
+}
+function copyPanel(i) {
+  const g = el("section", "grp tcopy"); g.appendChild(el("h4", "", "Copy and paste settings"));
+  const secs = SECTIONS.filter(s => s.leaves(i).length);
+  const r1 = el("div", "row chks");
+  for (const s of secs) r1.appendChild(check(s.label, secOn[s.id], v => { secOn[s.id] = v; C.store("detsecs", JSON.stringify(secOn)); }));
+  g.appendChild(r1);
+  const info2 = el("div", "hint clipinfo"), pbox = el("div", "row");
+  const draw = () => {
+    C.dispose(pbox); pbox.innerHTML = "";
+    if (!clip) { info2.textContent = "Nothing copied yet. Tick what to copy, then Copy."; return; }
+    const what = secLabels(clip.secs), from = clip.label + (clip.name && clip.name !== clip.label ? " (" + clip.name + ")" : "");
+    if (clip.kind !== i.kind) { info2.textContent = "Copied: " + what + " from " + from + ". Paste works on another " + C.KINDS[clip.kind].label + " strip."; return; }
+    if (clip.n === i.n) { info2.textContent = "Copied: " + what + " from this strip. Pick another " + C.KINDS[i.kind].label + " strip to paste."; return; }
+    info2.textContent = "Paste " + what + " from " + clip.label + " to " + i.fallback + "." +
+      (clip.name && clip.name !== clip.label ? " (" + clip.label + " was named " + clip.name + " when copied.)" : "");
+    const hb = C.holdButton("Hold to paste", act(() => paste(i)));
+    hb.dataset.act = ""; hb.classList.add("wide", "paste"); pbox.appendChild(hb);
+    markActs(pbox);
+  };
+  const cb = el("button", "", "Copy " + i.fallback);
+  cb.onclick = async () => {
+    const use = secs.filter(s => secOn[s.id]);
+    if (!use.length) { C.toast("Tick at least one part to copy."); return; }
+    const leaves = use.flatMap(s => s.leaves(i)), addrs = leaves.map(l => i.prefix + l);
+    cb.disabled = true; info2.textContent = "Reading " + addrs.length + " values from the desk…";
+    const ok = await fetchAll(addrs);
+    cb.disabled = false;
+    if (!ok) { C.toast("Couldn't read every value from the desk; nothing copied."); draw(); return; }
+    clip = { kind: i.kind, n: i.n, label: i.fallback, name: C.S[i.nameAddr] || "", secs: use.map(s => s.id),
+      v: Object.fromEntries(leaves.map((l, k) => [l, C.S[addrs[k]]])) };
+    C.store("detclip", JSON.stringify(clip));
+    C.toast("Copied " + secLabels(clip.secs) + " from " + i.fallback + ".");
+    draw();
+  };
+  const r2 = el("div", "row"); r2.append(cb, pbox); g.append(r2, info2);
+  g.appendChild(el("div", "hint", "Name + colour is off by default. Fader, mute, pan and the headamp (gain, 48V) are never copied."));
+  draw();
+  return g;
+}
+function paste(i) {
+  if (!clip || clip.kind !== i.kind || clip.n === i.n) return;
+  const list = Object.entries(clip.v).map(([l, v]) => [i.prefix + l, v]).filter(([, v]) => v !== undefined && v !== null);
+  if (!canEdit(list.map(x => x[0]))) return;
+  const what = secLabels(clip.secs), to = i.fallback;
+  let k = 0;
+  const step = () => {   // 20 values every 40 ms, so the bridge and the desk aren't flooded
+    for (let e = Math.min(list.length, k + 20); k < e; k++) C.set(list[k][0], list[k][1]);
+    if (k < list.length) setTimeout(step, 40); else C.toast("Pasted " + what + " to " + to + ".");
+  };
+  step();
+}
+
+// -- channel library (/-libs/ch list; load/save/delete through the bridge's lib message)
+const SCOPES = [["Head amp", 1], ["Config", 2], ["Gate", 4], ["Compressor", 8], ["EQ", 16], ["Sends", 32]];
+let libList = null, libAt = 0, libComplete = true, libPick = null, libSlot = null, scope = +C.load("detscope", "28") || 28;
+const libAsk = () => { libAt = Date.now(); return C.send({ t: "libs", kind: "ch" }); };
+function libPanel(i, host) {
+  const g = el("section", "grp tlib"); g.appendChild(el("h4", "", "Channel library"));
+  const inner = el("div"); g.appendChild(inner);
+  let saveName = C.S[i.nameAddr] || "";
+  const draw = () => {
+    C.dispose(inner); inner.innerHTML = "";
+    const have = libList || [], byN = new Map(have.map(p => [p.n, p.name]));
+    // list + refresh
+    const r1 = el("div", "row");
+    const ps = el("select", "libsel"); ps.setAttribute("aria-label", "Preset");
+    if (!have.length) { const op = el("option", "", libList ? "(no presets)" : "(reading…)"); op.value = ""; ps.appendChild(op); }
+    for (const p of have) { const op = el("option", "", "#" + pad3(p.n + 1) + " " + (p.name || "(no name)")); op.value = p.n; ps.appendChild(op); }
+    if (libPick === null || !byN.has(libPick)) libPick = have.length ? have[0].n : null;
+    if (libPick !== null) ps.value = libPick;
+    ps.onchange = () => { libPick = ps.value === "" ? null : +ps.value; draw(); };
+    const rb = el("button", "", "Refresh");
+    rb.onclick = () => { if (!libAsk()) C.toast("Not connected to webmix."); else { libList = null; draw(); } };
+    r1.append(ps, rb);
+    if (libList && !libComplete) r1.appendChild(el("span", "hint", "The desk didn't answer for every slot; the list may be short."));
+    inner.appendChild(r1);
+    // load
+    const r2 = el("div", "row chks");
+    for (const [l, bit] of SCOPES) r2.appendChild(check(l, scope & bit, v => { scope = v ? scope | bit : scope & ~bit; C.store("detscope", String(scope)); }));
+    inner.append(el("h4", "sub", "Load into " + i.fallback + ": what to load"), r2);
+    const r3 = el("div", "row");
+    const lb = C.holdButton(libPick === null ? "Load (pick a preset)" : "Hold to load #" + pad3(libPick + 1), act(() => {
+      if (libPick === null) { C.toast("Pick a preset first."); return; }
+      if (!(scope >= 1 && scope <= 63)) { C.toast("Tick at least one part to load."); return; }
+      C.send({ t: "lib", op: "load", kind: "ch", n: libPick, target: i.prefix, scope });
+    }));
+    lb.dataset.act = ""; lb.classList.add("wide");
+    const db = C.holdButton("Hold to delete", act(() => {
+      if (libPick === null) { C.toast("Pick a preset first."); return; }
+      C.send({ t: "lib", op: "delete", kind: "ch", n: libPick });
+    }));
+    db.dataset.act = ""; db.classList.add("del");
+    r3.append(lb, db); inner.appendChild(r3);
+    // save
+    inner.appendChild(el("h4", "sub", "Save " + i.fallback + " as a preset"));
+    const r4 = el("div", "row");
+    const ss = el("select", "libsel"); ss.setAttribute("aria-label", "Slot");
+    for (let n = 0; n < 100; n++) { const op = el("option", "", "#" + pad3(n + 1) + " " + (byN.has(n) ? byN.get(n) || "(no name)" : "(empty)")); op.value = n; ss.appendChild(op); }
+    if (libSlot === null) { libSlot = 0; while (libSlot < 99 && byN.has(libSlot)) libSlot++; }
+    ss.value = libSlot;
+    ss.onchange = () => { libSlot = +ss.value; draw(); };
+    const nm = el("input", "name"); nm.type = "text"; nm.maxLength = 12; nm.placeholder = "Preset name"; nm.value = saveName;
+    nm.autocomplete = "off"; nm.spellcheck = false; nm.setAttribute("aria-label", "Preset name");
+    nm.oninput = () => { saveName = nm.value; };
+    nm.onkeydown = e => { if (e.key === "Enter") nm.blur(); };
+    const doSave = act(() => {
+      const name = nm.value.replace(/[\x00-\x1f]/g, "").trim().slice(0, 12);
+      if (!name) { C.toast("Give the preset a name."); return; }
+      C.send({ t: "lib", op: "save", kind: "ch", n: libSlot, name, source: i.prefix });
+    });
+    let sb;
+    if (byN.has(libSlot)) { sb = C.holdButton("Hold to overwrite", doSave); sb.classList.add("del"); }
+    else { sb = el("button", "", "Save"); sb.onclick = doSave; }
+    sb.dataset.act = "";
+    r4.append(ss, nm, sb); inner.appendChild(r4);
+    inner.appendChild(el("div", "hint", libList ? "Slot numbers as the desk lists them (#001-#100)." : "Reading the library from the desk…"));
+    markActs(inner);
+  };
+  C.own(host, C.onMsg("libs", m => { if (m.kind === "ch") { libList = Array.isArray(m.list) ? m.list : []; libComplete = !!m.complete; draw(); } }));
+  C.own(host, C.onMsg("lib", m => {
+    if (m.kind !== "ch" || !m.ok) return;
+    C.toast({ load: "Preset loaded into " + i.fallback + ".", save: "Preset saved.", delete: "Preset deleted." }[m.op] || "Done.");
+    if (m.op !== "load") setTimeout(() => { if (libAsk()) { libList = null; draw(); } }, 700);
+  }));
+  C.own(host, C.onMsg("hello", () => { if (!libList) libAsk(); }));   // page opened on this tab before the socket was up
+  if (!libList || Date.now() - libAt > 30000) { if (libAsk()) libList = null; }
+  draw();
+  return g;
+}
+
+function tabTools(i) {
+  const box = el("div", "ctrls tools");
+  const why = el("div", "why");
+  const upd = () => { const w = actWhy(); why.textContent = w ? w + " Nothing here can change the desk now." : ""; why.hidden = !w; markActs(box); };
+  for (const t of ["hello", "desk", "ws"]) C.own(why, C.onMsg(t, upd));
+  box.appendChild(why);
+  if (LINK[i.kind]) box.appendChild(linkPanel(i));
+  box.appendChild(copyPanel(i));
+  box.appendChild(libPanel(i, why));
+  upd();
   return box;
 }
 

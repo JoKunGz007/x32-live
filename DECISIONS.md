@@ -86,6 +86,9 @@ Decision: The user asked for every remaining feature. Added on top of D-009, all
 - Meters: bus/matrix gain reduction where the bank layout is documented.
 - iPhone Home: all 8 strips fit from 360 px wide.
 - Scene 0 can't be deleted from webmix (the doc says it always exists). Strip copy/paste is done by the page with `get` + `set`: the desk's `/copy` only copies stored scenes and library presets.
+- Detail copy/paste covers preamp (trim, phase, low cut, delay), gate, dynamics, EQ, sends, and optionally name + colour; never fader, mute, pan, headamp gain/48V, inserts or source. Paste only to a strip of the same kind. Channel library load ticks gate, compressor and EQ by default (scope 28).
+- Clear Solo writes 0 to each lit `/-stat/solosw/NN` (`/-action/clearsolo` isn't in the bridge allowlist; adding it is a possible follow-up).
+- Header tabs sit on their own row below 900 px wide, so 7 tabs fit on portrait iPads and phones.
 - A channel library load needs an explicit scope (1..63). The library and USB file lists are reads (any role, also read-only); load/save/delete and the recorder need engineer + `--allow-write`.
 - Anything that changes many settings at once (library load, link, paste, scene delete, routing) needs press-and-hold. New writes go through the `x32map.py` table; raw commands (`/load`, `/save`, `/delete`, `/copy`, `/-action/...`) are one allowlist in the bridge with tests.
 Rationale: the X32-Mix iPad app is gone; the user wants webmix to replace it fully. Addresses from the Maillot OSC doc 4.02 (FW 4.09 desk, so 4.03+ changes are not covered) and must be checked on the real desk.

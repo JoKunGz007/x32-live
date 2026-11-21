@@ -7,8 +7,8 @@
 //   set(addr, v) -> bool      write a value: checks editable() (toasts whyNot() if not), updates S, sends {t:"set"}
 //   setLocal(addr, v)         update S and the binds without sending (optimistic UI, reverts)
 //   send(msg) -> bool         raw JSON message to the bridge (false when not connected)
-//   want(addresses)           ask the bridge for non-core values ({t:"get"}): dedupes, chunks of <=300, skips
-//                             addresses asked in the last 20 s, re-asks everything after a reconnect.
+//   want(addresses, {force}?) ask the bridge for non-core values ({t:"get"}): dedupes, chunks of <=300, skips
+//                             addresses asked in the last 20 s (force: ask anyway), re-asks everything after a reconnect.
 //                             The bridge refuses a whole chunk if one address isn't in x32map, so only ask
 //                             for addresses x32map lists (docs/x32-osc-reference.md).
 //   onMsg(type, fn) -> unsub  fn(msg) for bridge messages after core handled them: "scene", "scenes", "err",
@@ -42,6 +42,11 @@
 //   toggle(addr, label, cls?) button lit when the value is non-zero; tap flips 0/1
 //   holdButton(label, onConfirm, {ms=1000}?)  press and hold to confirm (fill animation); early release cancels
 //   meterBar(src, i)          one meter (src as meterValue)
+//   enumSelect(addr, labels, {values}?)  <select> for an int enum: option i shows labels[i], writes values?.[i] ?? i
+//   confirmRow(text, holdLabel, onConfirm, {ms, onCancel}?)  a row "text [hold holdLabel] [Cancel]"; it removes
+//                             itself after the hold fires or Cancel (shared "tap to pick, hold to do it" pattern)
+//   sheet(title, build(body)) -> {el, body, close}  overlay panel over the page (one at a time); closes on the
+//                             X button, Esc or a tap on the backdrop; its binds are disposed on close
 //   own(el, fn) / dispose(root)  run fn when root (or an ancestor) is disposed
 //   applyEditable()           re-mark [data-a] elements read-only/writable (core calls it on role changes)
 //
@@ -59,6 +64,7 @@
 //   sendAddrs(info, b)        {level, on, pan|null, type|null} for send b (bus 1-16 or matrix 1-6) or null
 //   COLORS                    16 X32 colours [{name, css, inv}]; colorStyle(v) -> {bar, bg, fg}
 //   NUM_CH, NUM_BUS, NUM_DCA, $, pad, store(k, v), load(k, default)   (localStorage keys are "wm." + k)
+//   el(tag, cls?, text?)      createElement helper;  loadCss(name)  add css/NAME.css once (any tab's own sheet)
 
 export const NUM_CH = 32, NUM_BUS = 16, NUM_DCA = 8;
 const MAX_GET = 300, WANT_AGAIN_MS = 20000, BANK_RENEW_MS = 10000, SEND_GAP_MS = 40;
@@ -67,6 +73,18 @@ export const $ = id => document.getElementById(id);
 export const pad = n => String(n).padStart(2, "0");
 export function store(k, v) { try { if (v === null) localStorage.removeItem("wm." + k); else localStorage.setItem("wm." + k, v); } catch (e) {} }
 export function load(k, d) { try { const v = localStorage.getItem("wm." + k); return v === null ? d : v; } catch (e) { return d; } }
+export function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+export function loadCss(name) {   // also notices links a tab added itself (by href or data-wm)
+  const href = "css/" + name + ".css";
+  if (document.querySelector('link[data-wm="' + name + '"], link[href="' + href + '"]')) return;
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; l.dataset.wm = name;
+  document.head.appendChild(l);
+}
 const clampBus = b => Math.min(NUM_BUS, Math.max(1, b | 0 || 1));
 
 // ------------------------------------------------------------ state
@@ -166,10 +184,10 @@ export function exitEngineer() { pin = ""; store("pin", null); send({ t: "hello"
 // ------------------------------------------------------------ get (detail values on demand)
 const wantedAt = new Map();    // address -> Date.now() when last asked
 function sendGets(list) { for (let i = 0; i < list.length; i += MAX_GET) send({ t: "get", a: list.slice(i, i + MAX_GET) }); }
-export function want(addresses) {
+export function want(addresses, o = {}) {
   const now = Date.now(), fresh = [];
   for (const a of new Set(addresses || [])) {
-    if (typeof a !== "string" || now - (wantedAt.get(a) ?? -1e12) < WANT_AGAIN_MS) continue;
+    if (typeof a !== "string" || (!o.force && now - (wantedAt.get(a) ?? -1e12) < WANT_AGAIN_MS)) continue;
     wantedAt.delete(a); wantedAt.set(a, now); fresh.push(a);
   }
   while (wantedAt.size > 5000) wantedAt.delete(wantedAt.keys().next().value);   // the bridge keeps <=6000
@@ -423,12 +441,12 @@ export function fader(addr, label) {
   el.className = "fader"; el.dataset.a = addr;
   el.innerHTML = '<div class="track"></div><div class="zero"></div><div class="cap"></div>';
   const cap = el.querySelector(".cap"), zero = el.querySelector(".zero");
-  const CAP = 28;
+  const capH = () => cap.offsetHeight || 28;   // the cap's height comes from CSS (taller on phones)
   let v = 0, startY = 0, startV = 0, id = null;
   const out = throttledSender(addr);
-  const travel = () => Math.max(1, el.clientHeight - CAP);
+  const travel = () => Math.max(1, el.clientHeight - capH());
   const draw = () => {
-    cap.style.top = ((1 - v) * travel()) + "px"; zero.style.top = (0.25 * travel() + CAP / 2) + "px";
+    cap.style.top = ((1 - v) * travel()) + "px"; zero.style.top = (0.25 * travel() + capH() / 2) + "px";
     if (label) label.textContent = fmtDb(v);
   };
   own(el, bind(addr, x => { v = +x || 0; draw(); }));
@@ -543,6 +561,47 @@ export function holdButton(label, onConfirm, o = {}) {
   b.addEventListener("contextmenu", e => e.preventDefault());
   own(b, () => { if (timer) clearTimeout(timer); timer = null; });
   return b;
+}
+
+export function enumSelect(addr, labels, o = {}) {
+  const s = document.createElement("select");
+  s.dataset.a = addr;
+  labels.forEach((t, i) => { const op = document.createElement("option"); op.value = String(o.values ? o.values[i] : i); op.textContent = t; s.appendChild(op); });
+  const show = v => { s.value = String(v); if (s.selectedIndex < 0) s.value = ""; };
+  own(s, bind(addr, show));
+  s.onchange = () => { if (!set(addr, +s.value)) show(S[addr]); };
+  return s;
+}
+
+export function confirmRow(text, holdLabel, onConfirm, o = {}) {
+  const row = el("div", "confirmrow");
+  row.appendChild(el("span", "ctext", text));
+  const done = () => { dispose(row); row.remove(); };
+  row.appendChild(holdButton(holdLabel, () => { done(); onConfirm(); }, { ms: o.ms }));
+  const no = el("button", "cancel", "Cancel");
+  no.onclick = () => { done(); if (o.onCancel) o.onCancel(); };
+  row.appendChild(no);
+  return row;
+}
+
+let openSheet = null;
+export function sheet(title, build) {
+  if (openSheet) openSheet.close();
+  const back = el("div", "sheetback"), box = el("div", "sheet"), head = el("div", "sheethead"), body = el("div", "sheetbody");
+  const x = el("button", "sheetx", "✕"); x.setAttribute("aria-label", "Close");
+  head.append(el("div", "sheettitle", title), x); box.append(head, body); back.appendChild(box);
+  const key = e => { if (e.key === "Escape") s.close(); };
+  const s = { el: box, body, close() {
+    if (openSheet !== s) return;
+    openSheet = null; document.removeEventListener("keydown", key); dispose(back); back.remove();
+  } };
+  x.onclick = () => s.close();
+  back.addEventListener("pointerdown", e => { if (e.target === back) s.close(); });
+  document.addEventListener("keydown", key);
+  document.body.appendChild(back); openSheet = s;
+  try { if (build) build(body); } catch (e) { console.error(e); }
+  applyEditable();
+  return s;
 }
 
 // ------------------------------------------------------------ start (app.js calls this after importing the tabs)

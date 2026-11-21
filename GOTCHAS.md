@@ -112,8 +112,6 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 ## webmix gain-reduction bars read 0 on the practice desk
 - Cause: a GR value of -90 dB means "no reading" (fakedesk sends zeros, or the bank hasn't arrived), and is drawn as no reduction.
 
-## webmix scene save replaces the note
-- Cause: the scene list doesn't carry the note, so saving or renaming a scene from the page writes a new (possibly empty) note.
 
 ## Headless Edge pauses redraws
 - Symptom: graphs don't update in a headless smoke check.
@@ -132,3 +130,19 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 
 ## USB recorder transport is driven by writing `/-stat/tape/state` (unverified)
 - The doc doesn't say a write to it drives the recorder. Try it with a spare stick, not during a show.
+
+## sed eats `\u` in replacements
+- Symptom: a JS escape like `·` turns into `U00b7` after a `sed` edit.
+- Avoid: make edits containing JS escapes with Python (raw strings) or the Edit tool, not `sed`.
+
+## webmix page doesn't get its own USB transport write back
+- The bridge doesn't echo a page's own write to that page, so `usb.js` sets `/-stat/tape/state` locally after a transport press.
+
+## Smoke-test ports shared between agents
+- Symptom: a test page writes to someone else's practice desk.
+- Cause: a busy UDP port makes `fakedesk.py` quit silently, and the bridge then talks to whatever desk owns that port.
+- Avoid: give each parallel agent its own ports and check they are free before starting.
+
+## CDP `Runtime.evaluate` keeps top-level `const`
+- Symptom: a second snippet with `const i` throws "already declared".
+- Avoid: wrap test snippets in `{ }` or an async IIFE.

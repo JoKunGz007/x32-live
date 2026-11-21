@@ -19,12 +19,14 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-// A cell: {strip?, label, read(): dB, gr?: [read, read]}  (gr = gate, dyn gain reduction in dB, 0 = none)
+// A cell: {strip?, label, read(): dB, gr?: [read, ...], grk?: ["gate"|"dyn", ...]}
+// gr = gain reduction in dB (0 = none, -90 = no reading); grk = bar kind per gr, default gate then dyn.
 const stripCell = (kind, n, read, extra) => {
   const info = C.strip(kind, n);
   return Object.assign({ info, label: info.fallback, read }, extra);
 };
-const plain = (label, read) => ({ label, read });
+const plain = (label, read, extra) => Object.assign({ label, read }, extra);
+const comp = i => ({ gr: [() => C.meterValue(2, i)], grk: ["dyn"] });   // one compressor GR bar from bank 2
 
 const VIEWS = [
   {
@@ -39,11 +41,13 @@ const VIEWS = [
   {
     id: "mix", label: "Mix buses", bank: 2,
     sections: () => [
-      { title: "Buses", cells: range(16, i => stripCell("bus", i + 1, () => C.meterValue("bus", i))) },
-      { title: "Matrix", cells: range(6, i => stripCell("mtx", i + 1, () => C.meterValue(2, 16 + i))) },
-      { title: "Main", cells: [
-        plain("Main L", () => C.meterValue("main", 0)), plain("Main R", () => C.meterValue("main", 1)),
-        plain("Mono", () => C.meterValue(2, 24)),
+      // bank 2 (reference 6): 0-15 bus, 16-21 mtx, 22-23 L/R, 24 M/C, then compressor GR:
+      // 25-40 bus 1-16, 41-46 mtx 1-6, 47 L/R (one value for both), 48 M/C
+      { title: "Buses (C = compressor gain reduction)", cells: range(16, i => stripCell("bus", i + 1, () => C.meterValue("bus", i), comp(25 + i))) },
+      { title: "Matrix (C = compressor gain reduction)", cells: range(6, i => stripCell("mtx", i + 1, () => C.meterValue(2, 16 + i), comp(41 + i))) },
+      { title: "Main (C = compressor gain reduction; L and R share one)", cells: [
+        plain("Main L", () => C.meterValue("main", 0), comp(47)), plain("Main R", () => C.meterValue("main", 1), comp(47)),
+        plain("Mono", () => C.meterValue(2, 24), comp(48)),
       ] },
     ],
   },
@@ -87,9 +91,10 @@ function makeCell(c) {
     C.own(e, C.bind(info.colorAddr, v => { e.style.setProperty("--cc", C.colorStyle(v).bar); }));
   }
   if (c.gr) {
-    const g = el("div", "mgr");
+    const g = el("div", "mgr" + (c.gr.length === 1 ? " one" : ""));
     c.gr.forEach((_, k) => {
-      const b = el("div", "mg " + (k ? "dyn" : "gate")), f = el("i"), t = el("span", "", k ? "D" : "G");
+      const kind = (c.grk && c.grk[k]) || (k ? "dyn" : "gate");
+      const b = el("div", "mg " + kind), f = el("i"), t = el("span", "", kind === "gate" ? "G" : c.grk ? "C" : "D");
       b.append(f, t); g.appendChild(b); x.gr.push(f); x.grv.push(-1);
     });
     e.appendChild(g);
@@ -120,7 +125,8 @@ function render() {
     }
     sec.appendChild(grid); body.appendChild(sec);
   }
-  body.appendChild(el("div", "mnote", "Scale -60 to 0 dB. Thin line = peak, held 1.5 s. Red = above -3 dB."));
+  body.appendChild(el("div", "mnote", "Scale -60 to 0 dB. Thin line = peak, held 1.5 s. Red = above -3 dB." +
+    (view.id === "ch" || view.id === "mix" ? " Gain reduction bars: 0 to " + GR_RANGE + " dB; empty when the desk sends no reading." : "")));
   root.append(bar, body);
   C.want(names);
   stopBank = C.meters(view.bank);

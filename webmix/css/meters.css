@@ -20,6 +20,7 @@
 .mg i { position: absolute; inset: 0; transform: scaleX(var(--v, 0)); transform-origin: right center; background: var(--accent); }
 .mg.dyn i { background: var(--warn); }
 .mg span { display: none; }
+.mgr.one .mg { height: 8px; }   /* bus / matrix / main: one compressor GR bar */
 @media (max-width: 340px) { .mgrid { grid-template-columns: 1fr; } }
 @media (min-width: 700px) {
   .mgrid { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 10px 6px; }
@@ -32,5 +33,6 @@
   .mpeak { left: 0; right: 0; top: auto; bottom: calc(var(--p, 0) * (100% - 2px)); width: auto; height: 2px; }
   .mgr { flex-direction: row; width: 30px; height: 40px; gap: 4px; justify-content: center; }
   .mg { width: 12px; height: 100%; }
+  .mgr.one .mg { height: 100%; }
   .mg i { transform: scaleY(var(--v, 0)); transform-origin: center top; }
 }

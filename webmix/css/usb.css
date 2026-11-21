@@ -1,0 +1,32 @@
+/* USB tab: recorder status, transport, file list */
+.usbview { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.usb { display: flex; flex-direction: column; gap: 10px; padding: 10px; max-width: 720px; width: 100%; margin: 0 auto; }
+.usb-msg { margin: 0; padding: 8px 10px; border-radius: 8px; background: #3a2a0a; color: #ffd27a; font-size: 14px; }
+.usbview > .usb-msg { margin: 16px; }
+.usb-status { background: var(--strip); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px; }
+.usb.recording .usb-status { border-color: var(--mute); }
+.usb-state { font-size: 18px; font-weight: 700; color: var(--dim); }
+.usb-state.play { color: var(--ok); }
+.usb-state.rec { color: var(--mute); }
+.usb-state.recp { color: var(--warn); }
+.usb-file { font-size: 15px; overflow-wrap: anywhere; }
+.usb-time { font-size: 22px; font-variant-numeric: tabular-nums; }
+.usb-transport { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.usb-btn { padding: 0; font-size: 18px; min-width: 0; }
+.usb-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.usb-btn.play.on { background: var(--ok); border-color: var(--ok); }
+.usb-recrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.usb-rec { font-weight: 700; color: #ffb3b5; border-color: var(--mute); min-width: 170px; }
+.usb-hint { font-size: 12px; color: var(--dim); flex: 1 1 160px; }
+.usb-listhead { display: flex; align-items: center; gap: 8px; }
+.usb-path { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.usb-list { display: flex; flex-direction: column; gap: 3px; }
+.usb-row { display: flex; align-items: center; gap: 8px; text-align: left; width: 100%; }
+.usb-row.folder { color: var(--dim); font-style: italic; }
+.usb-row.cur { border-color: var(--ok); }
+.usb-row.pick { background: var(--accent); border-color: var(--accent); color: #fff; }
+.usb-n { flex: 0 0 28px; color: var(--dim); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.usb-row.pick .usb-n { color: #fff; }
+.usb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usb-empty { color: var(--dim); margin: 6px 2px; }

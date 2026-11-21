@@ -54,6 +54,28 @@
 .fxenum .fxsel { padding: 0 4px; }
 .fxmore { width: 100%; margin-top: 8px; }
 
+/* FX library */
+.fxlib { margin-top: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.fxlib > summary { padding: 10px; font-weight: 700; cursor: pointer; min-height: 44px; box-sizing: border-box; }
+.fxlibbody { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fxlibbody .fxhint { margin: 0 2px; }
+.fxliblist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px;
+  max-height: 240px; overflow-y: auto; overflow-x: hidden; }
+.fxlibitem { display: flex; gap: 6px; align-items: baseline; text-align: left; min-width: 0; padding: 6px 8px; }
+.fxlibitem.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fxlibn { flex: none; font-size: 11px; opacity: .75; font-variant-numeric: tabular-nums; }
+.fxlibname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxlibacts { display: flex; flex-direction: column; gap: 6px; }
+.fxlibacts:empty { display: none; }
+.fxdel { width: 100%; background: #3a1010; border-color: #c0392b; color: #ffb3a8; font-weight: 700; }
+.fxlibsave { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.fxlibsave:empty { display: none; }
+.fxlibrow { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.fxlibin { font-size: 16px; width: 100%; min-width: 0; box-sizing: border-box; }
+.fxlibbtn { width: 100%; }
+.fxlibgo .hold { width: 100%; }
+@media (min-width: 700px) { .fxlibrow { grid-template-columns: 1fr 1fr; } }
+
 /* graphic EQ: 31 bands, scrolls sideways inside its box on small screens */
 .geq { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; height: 260px; padding: 4px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px;

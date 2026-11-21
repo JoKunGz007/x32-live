@@ -2,6 +2,9 @@
 .routing .rwarn { padding: 8px 12px; font-size: 13px; font-weight: 600; background: #3b1214; color: #ffb3b5;
   border-bottom: 1px solid #5c1c1f; }
 .routing .rbar { flex: none; }
+/* five section buttons: wrap instead of hiding Library off-screen on phones */
+.routing .hbar.rbar { flex-wrap: wrap; overflow: visible; }
+.routing .hbar.rbar .layers { flex-wrap: wrap; overflow: visible; }
 .routing .rwrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .rhint { font-size: 12px; color: var(--dim); margin: 2px 2px 8px; }
@@ -27,3 +30,20 @@
 @media (min-width: 1000px) {
   .rgrid { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* output patch: source + tap point per output */
+.rpair { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rpair > .rrow + .rrow { border-style: dashed; }
+/* routing library */
+.rlib { display: flex; flex-direction: column; gap: 8px; max-width: 720px; }
+.rmsg { padding: 8px 12px; border-radius: 8px; background: #3a2a0a; color: #ffd27a; font-size: 13px; }
+.routing .rlwarn { border-radius: 8px; border: 1px solid #5c1c1f; }
+.rlrow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.rlrow > .rsel { flex: 1 1 200px; width: auto; }
+.rlrow > .rlname { flex: 1 1 160px; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: var(--strip);
+  border: 1px solid var(--line); border-radius: 8px; min-height: var(--btn); padding: 0 10px; -webkit-user-select: text; user-select: text; }
+.rlrow > button { flex: 1 1 auto; min-width: 0; white-space: normal; }
+.rlrow > .rlload { flex: 1 1 100%; min-height: 52px; }
+.rlrow > .rlrefresh { flex: 0 0 auto; }
+.rldel { border-color: var(--mute); background: #2a1416; }
+.rlib button:disabled { opacity: .5; }
