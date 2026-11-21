@@ -2,6 +2,12 @@
 
 Tools and notes for running live sound on a Behringer X32 from a Windows laptop.
 
-- `x32peek.py` (planned): read-only status over the X32's OSC interface (UDP 10023): channel names, faders, mutes, routing, meters.
+- `x32peek.py`: read-only status over the X32's OSC interface (UDP 10023), standard-library Python only.
+  - `python x32peek.py scan` (add `--subnet 192.168.0` to sweep a subnet) finds the desk.
+  - `python x32peek.py --ip <desk-ip> status`: names, faders, mutes, sources for ch 1-32, aux, buses, DCAs, main.
+  - `python x32peek.py --ip <desk-ip> ch 5`: one channel (source, gain, phantom, low cut, fader, pan, DCAs, bus sends).
+  - `python x32peek.py --ip <desk-ip> meters`: live input levels (Ctrl+C to stop).
+  - The only write is `set <address> <i|f|s> <value>`, which refuses without `--allow-write`. During a show, use it only after the person running the show says yes to that one change.
+  - Tests (offline, fake desk on 127.0.0.1): `python -m unittest discover -s tests -v`. Not yet tried on a real desk.
 - Control apps: Behringer X32-Edit for Windows (official, free; the version must match the desk firmware), or Mixing Station (paid).
 - Connection: Ethernet from the X32 to the laptop with a manual IP in the desk's subnet and no gateway, so internet stays on Wi-Fi. See `NOTES.md`.
