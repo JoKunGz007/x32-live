@@ -4,6 +4,7 @@
 """
 
 import base64
+import http.client
 import io
 import json
 import os
@@ -177,6 +178,169 @@ class ReadOnly(Base):
         c.wait(lambda m: m.get("t") == "desk" and m["online"] and m["loaded"], timeout=15)
 
 
+    def test_core_set_is_all_known_and_loaded(self):
+        for a in webmix.ADDRESSES:
+            self.assertIsNotNone(webmix.x32map.lookup(a), a)
+        self.assertLess(len(webmix.ADDRESSES), 2500)
+        for a in ("/auxin/01/mix/pan", "/fxrtn/08/config/color", "/mtx/06/mix/fader", "/main/m/mix/on",
+                  "/config/mute/6", "/ch/32/grp/dca", "/ch/32/grp/mute", "/ch/05/mix/16/on"):
+            self.assertIn(a, webmix.TRACKED)
+        c = self.loaded(self.page())
+        self.assertIn("/config/mute/6", c.state)
+        self.assertEqual(c.state["/ch/05/grp/dca"], 2)
+        self.assertNotIn("/ch/05/eq/1/g", c.state)  # detail values only on request
+
+    def test_get_detail_values(self):
+        self.desk.store["/ch/05/eq/2/f"] = ["f", 0.3]
+        self.desk.store["/ch/05/gate/mode"] = ["i", 2]
+        self.desk.store["/ch/05/config/source"] = ["i", 7]
+        c = self.loaded(self.page())
+        want = ["/ch/05/eq/2/f", "/ch/05/gate/mode", "/ch/05/config/source", "/fx/1/par/01"]
+        c.send({"t": "get", "a": want})
+        c.wait(lambda m: m.get("t") == "upd" and all(a in c.state for a in want))
+        self.assertAlmostEqual(c.state["/ch/05/eq/2/f"], 0.3, places=3)
+        self.assertEqual(c.state["/ch/05/gate/mode"], 2)
+        self.assertEqual(c.state["/ch/05/config/source"], 7)
+        self.assertEqual(c.state["/fx/1/par/01"], 0.5)
+        self.assertEqual(self.writes, [])
+
+    def test_get_uses_cache_then_rereads_old_values(self):
+        c = self.loaded(self.page())
+        addr = "/ch/06/eq/1/g"
+        c.send({"t": "get", "a": [addr]})
+        c.wait(lambda m: m.get("t") == "upd" and addr in m["s"])
+        before = [a for a, args in self.bridge.desk.sent if a == addr]
+        c.send({"t": "get", "a": [addr]})                    # cached and fresh: answered at once, desk not asked
+        c.wait(lambda m: m.get("t") == "upd" and addr in m["s"])
+        time.sleep(0.3)
+        self.assertEqual([a for a, args in self.bridge.desk.sent if a == addr], before)
+        self.bridge.hub.stamp[addr] -= 31                    # older than 30 s: cached value now, desk asked again
+        self.desk.store[addr] = ["f", 0.9]
+        c.send({"t": "get", "a": [addr]})
+        c.wait(lambda m: m.get("t") == "upd" and m["s"].get(addr) == 0.9)
+        self.assertEqual(len([a for a, args in self.bridge.desk.sent if a == addr]), len(before) + 1)
+
+    def test_get_limits(self):
+        c = self.loaded(self.page())
+        c.send({"t": "get", "a": ["/ch/05/eq/1/g", "/ch/05/nonsense"]})
+        self.assertIn("Unknown", c.wait(lambda m: m.get("t") == "err")["msg"])
+        c.send({"t": "get", "a": ["/ch/01/mix/fader"] * 301})
+        self.assertIn("Too many", c.wait(lambda m: m.get("t") == "err")["msg"])
+        c.send({"t": "get", "a": ["/ch/01/mix/fader"] * 300})  # exactly the limit is fine
+        c.send({"t": "get", "a": "/ch/01/mix/fader"})           # not a list: ignored
+        c.send({"t": "ping"})
+        c.wait(lambda m: m.get("t") == "pong")
+
+    def test_detail_updates_only_for_pages_that_asked(self):
+        a = self.loaded(self.page())
+        b = self.loaded(self.page())
+        addr = "/ch/07/eq/3/g"
+        a.send({"t": "get", "a": [addr]})
+        a.wait(lambda m: m.get("t") == "upd" and addr in m["s"])
+        other = xp.X32("127.0.0.1", self.desk.port, 0.3)
+        other.send(addr, ("f", 0.8))
+        other.send("/ch/10/mix/fader", ("f", 0.33))          # core value: every page
+        other.close()
+        a.wait(lambda m: m.get("t") == "upd" and abs(m["s"].get(addr, 0) - 0.8) < 1e-3)
+        b.wait(lambda m: m.get("t") == "upd" and "/ch/10/mix/fader" in m["s"])
+        self.assertNotIn(addr, b.state)
+
+    def test_scenes_refused_read_only(self):
+        c = self.loaded(self.page(pin="4321"))
+        for msg in ({"t": "scene", "op": "recall", "n": 1}, {"t": "scene", "op": "save", "n": 2, "name": "x", "note": ""}):
+            c.send(msg)
+            self.assertIn("Read-only", c.wait(lambda m: m.get("t") == "err")["msg"])
+        c.send({"t": "scenes"})  # the list is a read: allowed read-only
+        self.assertIn("list", c.wait(lambda m: m.get("t") == "scenes", timeout=8))
+        time.sleep(0.2)
+        self.assertEqual(self.writes, [])
+
+    def test_extra_meter_bank(self):
+        c = self.loaded(self.page())
+        c.send({"t": "meters", "bank": 0})
+        m = c.wait(lambda m: m.get("t") == "m" and m.get("bank") == 0)
+        self.assertEqual(len(m["v"]), 70)
+        self.assertTrue(all(isinstance(v, int) for v in m["v"]))
+        self.assertGreater(m["v"][4], -60)            # bank 0 starts with ch 1-32: Vox moves
+        self.assertEqual(m["v"][19], -90)
+        c.send({"t": "meters", "bank": 15})           # int16 blob: 50 words = 100 values
+        m = c.wait(lambda m: m.get("t") == "m" and m.get("bank") == 15)
+        self.assertEqual(len(m["v"]), 100)
+        self.assertTrue(all(-90 <= v <= 0 for v in m["v"]), m["v"])
+        c.send({"t": "meters", "bank": 16})
+        m = c.wait(lambda m: m.get("t") == "m" and m.get("bank") == 16)
+        self.assertEqual(len(m["v"]), 96)
+        for bad in (17, -1, 5, 6, "3", True):
+            c.send({"t": "meters", "bank": bad})
+            c.wait(lambda m: m.get("t") == "err")
+
+    def test_meter_bank_dropped_when_nobody_asks(self):
+        c = self.loaded(self.page())
+        other = self.loaded(self.page())
+        c.send({"t": "meters", "bank": 3})
+        c.wait(lambda m: m.get("t") == "m" and m.get("bank") == 3)
+        self.assertEqual(self.bridge.hub.meter_banks(), {3})
+        self.assertEqual([m for m in other.msgs if m.get("bank") == 3], [])  # only the page that asked
+        for cl in list(self.bridge.hub.clients):
+            cl.meter_asked -= 21
+        self.assertEqual(self.bridge.hub.meter_banks(), set())
+        time.sleep(0.3)
+        self.assertEqual(self.bridge.desk.wanted_banks, set())
+        self.assertNotIn(3, self.bridge.desk.bank_sub)
+        c.send({"t": "meters", "bank": None})
+        c.send({"t": "ping"})
+        c.wait(lambda m: m.get("t") == "pong")
+
+
+class StaticFiles(Base):
+    """Page files: index.html, css/*.css, js/*.js (ES modules); nothing else, no way out of webmix/."""
+
+    def fetch(self, path):
+        conn = http.client.HTTPConnection("127.0.0.1", self.bridge.http_port, timeout=3)
+        try:
+            conn.request("GET", path)  # sent as written: no client-side ".." clean-up
+            r = conn.getresponse()
+            return r.status, r.getheader("Content-Type") or "", r.read()
+        finally:
+            conn.close()
+
+    def test_good_files(self):
+        status, ctype, body = self.fetch("/css/app.css")
+        self.assertEqual((status, ctype.split(";")[0]), (200, "text/css"))
+        status, ctype, body = self.fetch("/js/core.js")
+        self.assertEqual((status, ctype.split(";")[0]), (200, "text/javascript"))
+        self.assertIn(b"export function registerTab", body)
+        status, ctype, _ = self.fetch("/index.html")
+        self.assertEqual((status, ctype.split(";")[0]), (200, "text/html"))
+
+    def test_every_module_served_and_page_loads_app(self):
+        js_dir = os.path.join(webmix.STATIC_DIR, "js")
+        names = sorted(n for n in os.listdir(js_dir) if n.endswith(".js"))
+        self.assertIn("app.js", names)
+        for n in names:
+            status, ctype, body = self.fetch("/js/" + n)
+            self.assertEqual((status, ctype.split(";")[0]), (200, "text/javascript"), n)
+            with open(os.path.join(js_dir, n), "rb") as f:
+                self.assertEqual(body, f.read(), n)
+        _, _, page = self.fetch("/")
+        self.assertIn(b'<script type="module" src="js/app.js">', page)
+        self.assertIn(b'href="css/app.css"', page)
+        _, _, app = self.fetch("/js/app.js")
+        for n in names:  # app.js imports core and every tab module
+            if n != "app.js":
+                self.assertIn(('"./%s"' % n).encode(), app, n)
+
+    def test_wrong_type_unknown_and_traversal_are_404(self):
+        for path in ("/js/app.css", "/css/core.js", "/js/nothere.js", "/css/nothere.css", "/js/Core.js",
+                     "/js/core.js.bak", "/js/../webmix.py", "/js/..%2fwebmix.py", "/js/%2e%2e/webmix.py",
+                     "/css/../../x32map.py", "/js/sub/core.js", "/js/.js", "/webmix.py", "/x32map.py",
+                     "/js/", "/css", "/img/logo.png", "/js/core.js/", "/js\\core.js"):
+            status = self.fetch(path)[0]
+            self.assertEqual(status, 404, path)
+        status, _, _ = self.fetch("/js/core.js?v=2")  # a query string is ignored
+        self.assertEqual(status, 200)
+
+
 class Writes(Base):
     allow_write = True
 
@@ -228,20 +392,127 @@ class Writes(Base):
         self.assertEqual((m["role"], m["bus"], m["locked"]), ("musician", 6, True))
 
 
+    def test_scene_save_change_recall(self):
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "scene", "op": "save", "n": 7, "name": "Sunday", "note": "after lunch"})
+        eng.wait(lambda m: m.get("t") == "scene" and m.get("op") == "save")
+        time.sleep(0.2)
+        self.assertEqual(self.desk.scenes[7]["name"], "Sunday")
+        self.assertEqual(self.desk.store["/-show/showfile/scene/007/name"], ["s", "Sunday"])
+        self.assertIn(("/save", ["scene", 7, "Sunday", "after lunch"]), self.writes)
+        eng.send({"t": "set", "a": "/ch/05/mix/fader", "v": 0.1})
+        eng.send({"t": "set", "a": "/ch/09/config/name", "v": "Floor tom"})
+        time.sleep(0.3)
+        self.assertAlmostEqual(self.desk.store["/ch/05/mix/fader"][1], 0.1, places=5)
+        eng.send({"t": "scene", "op": "recall", "n": 7})
+        eng.wait(lambda m: m.get("t") == "scene" and m.get("op") == "recall")
+        eng.wait(lambda m: m.get("t") == "upd" and abs(m["s"].get("/ch/05/mix/fader", 0) - 0.72) < 1e-3, timeout=6)
+        self.assertAlmostEqual(self.desk.store["/ch/05/mix/fader"][1], 0.72, places=3)
+        self.assertEqual(self.desk.store["/ch/09/config/name"], ["s", "Kick"])
+        self.assertEqual(self.desk.store["/-show/prepos/current"], ["i", 7])
+        self.assertIn(("/-action/goscene", [7]), self.writes)
+        self.assertAlmostEqual(self.bridge.hub.state["/ch/05/mix/fader"], 0.72, places=3)
+
+    def test_scenes_list(self):
+        fakedesk.apply_demo_scenes(self.desk)
+        self.desk.save_scene(12, "Encore")
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "scenes"})
+        m = eng.wait(lambda m: m.get("t") == "scenes", timeout=8)
+        self.assertEqual(m["list"], [{"n": 0, "name": "Soundcheck"}, {"n": 1, "name": "Show"},
+                                     {"n": 12, "name": "Encore"}])
+        self.assertTrue(m["complete"])
+        self.assertEqual(self.writes, [])  # listing only reads
+
+    def test_scene_ops_refused_for_non_engineer(self):
+        fakedesk.apply_demo_scenes(self.desk)
+        self.desk.store["/ch/05/mix/fader"] = ["f", 0.2]
+        c = self.loaded(self.page(bus=3, locked=True))
+        for msg in ({"t": "scene", "op": "recall", "n": 1}, {"t": "scene", "op": "save", "n": 2, "name": "x", "note": ""}):
+            c.send(msg)
+            self.assertIn("engineer", c.wait(lambda m: m.get("t") == "err")["msg"])
+        c.send({"t": "scenes"})  # any role may read the list
+        self.assertEqual(c.wait(lambda m: m.get("t") == "scenes", timeout=8)["list"][0]["name"], "Soundcheck")
+        time.sleep(0.3)
+        self.assertEqual(self.writes, [])
+        self.assertAlmostEqual(self.desk.store["/ch/05/mix/fader"][1], 0.2)
+        self.assertEqual(self.desk.store["/-show/prepos/current"], ["i", 0])
+
+    def test_scene_bad_arguments(self):
+        eng = self.loaded(self.page(pin="4321"))
+        for msg in ({"t": "scene", "op": "recall", "n": 100}, {"t": "scene", "op": "recall", "n": -1},
+                    {"t": "scene", "op": "recall", "n": "1"}, {"t": "scene", "op": "recall", "n": True},
+                    {"t": "scene", "op": "save", "n": 1, "name": "x" * 13, "note": ""},
+                    {"t": "scene", "op": "save", "n": 1, "name": 5, "note": ""},
+                    {"t": "scene", "op": "delete", "n": 1}):
+            eng.send(msg)
+            eng.wait(lambda m: m.get("t") == "err")
+        time.sleep(0.2)
+        self.assertEqual(self.writes, [])
+
+    def test_engineer_writes_detail_values(self):
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "set", "a": "/ch/05/config/name", "v": "Vox 2"})
+        eng.send({"t": "set", "a": "/ch/05/eq/1/g", "v": 0.6})
+        eng.send({"t": "set", "a": "/headamp/004/phantom", "v": 1})
+        time.sleep(0.4)
+        self.assertEqual(self.desk.store["/ch/05/config/name"], ["s", "Vox 2"])
+        self.assertEqual(self.desk.store["/headamp/004/phantom"], ["i", 1])
+        eng.send({"t": "set", "a": "/-show/showfile/scene/001/name", "v": "hack"})
+        self.assertIn("not a value", eng.wait(lambda m: m.get("t") == "err")["msg"])
+        eng.send({"t": "set", "a": "/ch/05/eq/1/g", "v": 2})
+        eng.wait(lambda m: m.get("t") == "err")
+
+    def test_fx_enum_par_uses_slot_type(self):
+        eng = self.loaded(self.page(pin="4321"))
+        eng.send({"t": "get", "a": ["/fx/3/type", "/fx/3/par/03", "/fx/1/type"]})
+        eng.wait(lambda m: m.get("t") == "upd" and m["s"].get("/fx/3/type") == 10)
+        eng.send({"t": "set", "a": "/fx/3/par/03", "v": 2})      # demo FX 3 = Stereo Delay: Mode is an int
+        eng.send({"t": "set", "a": "/fx/1/par/03", "v": 0.25})   # FX 1 = Hall: Size is a float
+        time.sleep(0.4)
+        self.assertEqual(self.desk.store["/fx/3/par/03"], ["i", 2])
+        self.assertEqual(self.desk.store["/fx/1/par/03"], ["f", 0.25])
+        eng.send({"t": "set", "a": "/fx/3/par/03", "v": 0.5})    # not a whole number
+        self.assertIn("whole number", eng.wait(lambda m: m.get("t") == "err")["msg"])
+
+    def test_fx_type_change_reshapes_pars(self):
+        eng = self.loaded(self.page(pin="4321"))
+        want = ["/fx/1/type"] + ["/fx/1/par/%02d" % k for k in (3, 4, 5)]
+        eng.send({"t": "get", "a": want})
+        eng.wait(lambda m: m.get("t") == "upd" and m["s"].get("/fx/1/type") == 0)
+        eng.send({"t": "set", "a": "/fx/1/type", "v": 10})        # Hall -> Stereo Delay
+        eng.wait(lambda m: m.get("t") == "upd" and m["s"].get("/fx/1/par/04") == 0)
+        self.assertEqual(self.desk.store["/fx/1/par/04"], ["i", 0])
+        eng.send({"t": "set", "a": "/fx/1/par/04", "v": 6})
+        time.sleep(0.3)
+        self.assertEqual(self.desk.store["/fx/1/par/04"], ["i", 6])
+
+
 class Pieces(unittest.TestCase):
     def test_check_write(self):
         ok = webmix.check_write
         self.assertEqual(ok("/ch/01/mix/fader", 0.75, "engineer", 1), ("f", 0.75))
         self.assertEqual(ok("/ch/32/mix/16/on", 1, "engineer", 1), ("i", 1))
         self.assertEqual(ok("/dca/8/on", 0, "engineer", 1), ("i", 0))
+        self.assertEqual(ok("/ch/01/config/name", "Kick", "engineer", 1), ("s", "Kick"))
+        self.assertEqual(ok("/ch/01/eq/4/g", 0.5, "engineer", 1), ("f", 0.5))
+        self.assertEqual(ok("/headamp/127/phantom", 1, "engineer", 1), ("i", 1))
         self.assertEqual(ok("/ch/07/mix/03/level", 1, "musician", 3), ("f", 1.0))
         self.assertEqual(ok("/bus/03/mix/on", 0, "musician", 3), ("i", 0))
+        self.assertEqual(ok("/fx/2/par/04", 3, "engineer", 1, fx_type=10), ("i", 3))
+        self.assertEqual(ok("/fx/2/par/04", 0.3, "engineer", 1), ("f", 0.3))
+        with self.assertRaises(ValueError):
+            ok("/fx/2/par/04", 0.3, "engineer", 1, fx_type=10)
+        with self.assertRaises(ValueError):
+            ok("/fx/2/par/04", 3, "musician", 1, fx_type=10)
         for a, v, role, bus in (
                 ("/ch/33/mix/fader", 0.5, "engineer", 1),       # no such channel
                 ("/ch/5/mix/fader", 0.5, "engineer", 1),        # wrong zero-padding (GOTCHAS)
                 ("/dca/01/fader", 0.5, "engineer", 1),
-                ("/ch/01/config/name", "x", "engineer", 1),     # names are read-only in V1
-                ("/ch/01/eq/1/g", 0.5, "engineer", 1),          # EQ out of scope
+                ("/ch/01/config/name", "x" * 13, "engineer", 1),  # name too long
+                ("/ch/01/eq/5/g", 0.5, "engineer", 1),          # ch has 4 EQ bands
+                ("/-show/showfile/scene/001/name", "x", "engineer", 1),  # read-only value
+                ("/-action/goscene", 1, "engineer", 1),         # actions are not values
                 ("/ch/01/mix/fader", 1.5, "engineer", 1),
                 ("/ch/01/mix/fader", float("nan"), "engineer", 1),
                 ("/ch/01/mix/fader", "0.5", "engineer", 1),

@@ -2,8 +2,9 @@
 
 _The current state only, not a log. Over ~200 lines: move finished entries to `docs/archive/PLAN-<date>.md` and leave a pointer._
 
-## Current checkpoint (2026-11-21)
-- Full suite `python -m unittest discover -s tests` → 33 OK on 2026-11-21 (includes webmix).
+## Current checkpoint (2026-11-22)
+- Full suite `python -m unittest discover -s tests` → 70 OK on 2026-11-22 (~135 s; includes webmix and `x32map`).
+- webmix V2 (D-009) built 2026-11-21/22: tabs Home, Detail, FX, Scenes, Meters, Routing; addresses and write checks in `x32map.py`; page split into `webmix/js/*.js` + `webmix/css/*.css`. Checked headless (Edge + DevTools, 2026-11-22) against `fakedesk.py` at 375, 768 and 1024 wide, write and read-only: every tab loads, no JS errors, no sideways scroll; each tab's controls were exercised by the agent that built it. Not yet checked in the browser pane by hand, on a real phone, or on the real desk.
 - `x32peek.py` (scan / status / ch N / meters / watch, read-only; `set` behind `--allow-write`): `python -m unittest discover -s tests -v` → 18 tests OK on 2026-11-21 (Python 3.14.6), against the test responder in `tests/test_x32peek.py` and `fakedesk.py` (`tests/test_fakedesk.py`). The tests also check that the read commands send no writes.
 - `watch` (D-006): subscribes with `/xremote`, renews it every 9 s, collapses a fader move into one line, hides `/-stat` screen noise. Tested offline only.
 - `python x32peek.py scan` on the laptop with no desk attached → "No X32 answered", exit 1 (expected).
@@ -15,10 +16,11 @@ _The current state only, not a log. Over ~200 lines: move finished entries to `d
 - **Not verified:** meter-to-channel mapping with a real signal (D-003); x32peek alongside X32-Edit on the real desk (the user mixes on the iPad instead).
 
 ## Next
-0. webmix on the real desk, with the user's go-ahead (D-001): start read-only first (`python webmix.py --ip 192.168.50.94`), open it on a phone on ASUS_58, check names/faders/meters match the desk; then `--allow-write` for in-ear sends. Optional: load faster than ~3.4 s. Done = a musician mixes their in-ears from a phone.
-1. At the venue: connect the laptop (see `NOTES.md`), check the firmware in Setup, start X32-Edit. Done = X32-Edit shows the desk live.
-2. Run `scan`, `status`, `ch 1`, `meters` and `watch` against the real desk. Done = names, faders and levels match what the desk shows, and moving a fader in X32-Edit prints one line in `watch`. Fix the meter mapping or the `watch` wording if they don't.
-3. Once the user describes the program (speakers, band, playback, mic count): write a channel plan, a run sheet and a pre-show checklist.
+0. webmix V2 by hand: practice desk in the browser pane or on the user's iPad (`x32-ui-checker`, 1–2 tabs per run), then the real-desk checks listed in `NOTES.md` § webmix at the venue.
+1. webmix on the real desk, with the user's go-ahead (D-001): start read-only first (`python webmix.py --ip 192.168.50.94`), open it on a phone on ASUS_58, check names/faders/meters match the desk; then `--allow-write` for in-ear sends. Optional: load faster than ~3.4 s. Done = a musician mixes their in-ears from a phone.
+2. At the venue: connect the laptop (see `NOTES.md`), check the firmware in Setup, start X32-Edit. Done = X32-Edit shows the desk live.
+3. Run `scan`, `status`, `ch 1`, `meters` and `watch` against the real desk. Done = names, faders and levels match what the desk shows, and moving a fader in X32-Edit prints one line in `watch`. Fix the meter mapping or the `watch` wording if they don't.
+4. Once the user describes the program (speakers, band, playback, mic count): write a channel plan, a run sheet and a pre-show checklist.
 
 ## Later / ideas
 - fakedesk: real `/node` formats for routing, outputs, FX and EQ bands, if practice needs those screens. Gaps are listed in `fakedesk.log`.

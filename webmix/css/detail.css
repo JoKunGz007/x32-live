@@ -1,0 +1,110 @@
+/* webmix Detail tab (loaded by js/detail.js). Uses the theme variables from app.css. */
+.det { overflow: hidden; }
+.det .dpick { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+.det .dpick .arrow { width: 44px; padding: 0; font-size: 26px; line-height: 1; flex: none; }
+.det .dpick .pname { flex: 1 1 0; min-width: 72px; height: 44px; display: flex; flex-direction: column; justify-content: center;
+  padding: 0 10px; border-left: 6px solid #4a5059; border-radius: 6px; background: var(--strip); }
+.det .dpick .pname .num { font-size: 11px; opacity: .75; }
+.det .dpick .pname .txt { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.det .dpick select { font-size: 16px; flex: none; }
+.det .dsubs { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.det .dsubs button { flex: none; min-width: 64px; }
+.det .dsubs button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+.det .dbody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+  padding: 6px; overscroll-behavior: contain; }
+
+/* groups of controls */
+.det .grp { background: var(--strip); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+.det .grp h4 { margin: 0 0 4px; font-size: 11px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.det .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.det .row + .row { margin-top: 6px; }
+.det .hint { font-size: 12px; color: var(--dim); padding: 4px 2px; }
+.det .knob { width: 70px; height: 72px; flex: none; }
+.det .knob svg { width: 40px; height: 40px; }
+.det .knob .kv { font-size: 11px; color: var(--text); }
+.det .knob .kl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.det .toggle { min-width: 56px; font-weight: 700; }
+.det .seg { display: inline-flex; flex-wrap: wrap; }
+.det .seg button { border-radius: 0; min-width: 48px; padding: 0 10px; margin-left: -1px; }
+.det .seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.det .seg button:last-child { border-radius: 0 8px 8px 0; }
+.det .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
+.det .seg button.ro, .det select.ro, .det input.ro { opacity: .55; }
+.det select { font-size: 16px; max-width: 100%; }
+.det .lsel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
+.det input.name { font: inherit; font-size: 16px; height: 44px; width: 14em; max-width: 100%; padding: 0 10px; color: var(--text);
+  background: #050607; border: 1px solid var(--line); border-radius: 8px; -webkit-user-select: text; user-select: text; }
+.det input.name:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+.det .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; width: 100%; }
+.det .sw { min-height: 44px; padding: 0; font-size: 10px; font-weight: 700; color: var(--c); background: var(--strip);
+  border: 2px solid var(--c); }
+.det .sw.inv { background: var(--c); color: #111; }
+.det .sw.on { outline: 3px solid var(--text); outline-offset: 1px; }
+.det .ha { display: contents; }
+.det .hold.p48 { min-width: 96px; font-weight: 700; }
+.det .hold.p48.on { background: #5a1a1c; border-color: var(--mute); color: #fff; }
+
+/* graph + controls: stacked on phones, side by side from 700 px */
+.det .split { display: flex; flex-direction: column; gap: 8px; }
+.det .gcol { flex: none; }
+.det .gwrap { display: flex; gap: 6px; }
+.det .graph { position: relative; flex: 1; min-width: 0; height: 240px; background: #07080a; border: 1px solid var(--line);
+  border-radius: 8px; touch-action: none; cursor: crosshair; overflow: hidden; }
+.det .graph svg { display: block; width: 100%; height: 100%; }
+.det .ctrls { min-width: 0; }
+@media (min-width: 700px) {
+  .det .split { flex-direction: row; align-items: flex-start; }
+  .det .gcol { flex: 1 1 50%; min-width: 0; position: sticky; top: 0; }
+  .det .graph { height: min(58vh, 440px); }
+  .det .ctrls { flex: 1 1 50%; }
+}
+@media (min-width: 700px) and (max-height: 520px) { .det .graph { height: 52vh; } }
+
+/* SVG classes */
+.det .gg { stroke: #20252c; stroke-width: 1; }
+.det .gd { stroke: #39404a; stroke-width: 1; stroke-dasharray: 3 3; }
+.det .gl { fill: #6c7480; font-size: 10px; }
+.det .gv { fill: var(--dim); font-size: 12px; }
+.det .gthr { stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.det .gc { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.det .gc.off { stroke: #6b7079; }
+.det .gfill { fill: var(--accent); opacity: .14; stroke: none; }
+.det .gfill.off { opacity: .05; }
+.det .gb { fill: none; stroke-width: 1.2; opacity: .5; }
+.det .gdot { fill: var(--ok); stroke: #000; stroke-width: 1; }
+.det .gpt { stroke: #000; stroke-width: 1.5; opacity: .9; }
+.det .gpt.sel { stroke: #fff; stroke-width: 2.5; opacity: 1; }
+.det .gpn { fill: #111; font-size: 11px; font-weight: 700; pointer-events: none; }
+
+/* gain-reduction meter */
+.det .grm { flex: none; width: 22px; position: relative; background: #050607; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.det .grm i { position: absolute; left: 0; right: 0; top: 0; height: 0; background: var(--warn); }
+.det .grm b, .det .grm span { position: absolute; left: 0; right: 0; text-align: center; font-size: 9px; color: var(--dim); }
+.det .grm b { bottom: 14px; font-weight: 700; } .det .grm span { bottom: 2px; color: var(--text); }
+
+/* EQ bands */
+.det .band.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.det .band .bn { width: 44px; padding: 0; font-weight: 800; color: #111; border: 0; }
+
+/* sends */
+.det .send .row { flex-wrap: wrap; }
+.det .send.off .hsl, .det .send.off .sdb { opacity: .45; }
+.det .sname { flex: 0 0 96px; min-width: 0; display: flex; flex-direction: column; }
+.det .sname .num { font-size: 11px; color: var(--dim); }
+.det .sname .txt { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
+.det .sdb { width: 52px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+.det .hsl { position: relative; flex: 1 1 140px; min-width: 120px; height: 44px; touch-action: pan-y; cursor: ew-resize; }
+.det .hsl .tr { position: absolute; left: 11px; right: 11px; top: 50%; height: 6px; margin-top: -3px; background: #000; border-radius: 3px; }
+.det .hsl .fl { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; }
+.det .hsl .z { position: absolute; left: 75%; top: -8px; bottom: -8px; width: 1px; background: var(--dim); }
+.det .hsl .th { position: absolute; top: 8px; bottom: 8px; width: 22px; margin-left: -11px; background: var(--cap); border-radius: 4px;
+  box-shadow: 0 2px 4px #0008; }
+.det .hsl.drag .th { background: #fff; outline: 2px solid var(--accent); }
+.det .hsl.ro { cursor: default; } .det .hsl.ro .th { background: #6b7079; }
+@media (max-width: 420px) {
+  .det .dpick { gap: 4px; }
+  .det .dpick select.kind { max-width: 92px; }
+  .det .sname { flex-basis: calc(100% - 70px); }
+  .det .knob { width: 64px; }
+}

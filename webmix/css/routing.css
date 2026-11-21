@@ -1,0 +1,29 @@
+/* Routing tab (loaded by js/routing.js). Uses the variables from app.css. */
+.routing .rwarn { padding: 8px 12px; font-size: 13px; font-weight: 600; background: #3b1214; color: #ffb3b5;
+  border-bottom: 1px solid #5c1c1f; }
+.routing .rbar { flex: none; }
+.routing .rwrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.rhint { font-size: 12px; color: var(--dim); margin: 2px 2px 8px; }
+.rsub { font-size: 13px; font-weight: 700; color: var(--dim); margin: 14px 2px 6px; text-transform: uppercase;
+  letter-spacing: .04em; }
+.rgrid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.rrow { background: var(--strip); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rrow.pend { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.rhead { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.rtitle { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.rnow { flex: 0 1 auto; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rsel { font-size: 16px; width: 100%; min-width: 0; }
+.ract { display: flex; gap: 6px; }
+.rhold { flex: 1; min-width: 0; background: #3a2a0a; border-color: var(--warn); color: #ffd27a; font-weight: 700; }
+.rcancel { flex: none; }
+.rrow:not(.pend) .ract { display: none; }
+
+@media (min-width: 700px) {
+  .rgrid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 1000px) {
+  .rgrid { grid-template-columns: repeat(3, 1fr); }
+}

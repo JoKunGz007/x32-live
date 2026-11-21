@@ -1,0 +1,36 @@
+/* Meters tab. Phone: rows with horizontal bars (two columns). Wide: vertical bars. */
+.meters { overflow: hidden; }
+.mtabs { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; flex: none; }
+.mtabs button { flex: none; }
+.mtabs button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 8px 12px; -webkit-overflow-scrolling: touch; }
+.msec h3 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--dim); }
+.mnote { color: var(--dim); font-size: 11px; padding: 10px 0; }
+.mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.mcell { --cc: transparent; display: flex; align-items: center; gap: 6px; min-width: 0; height: 26px; border-left: 3px solid var(--cc); padding-left: 4px; }
+.mlbl { width: 58px; flex: none; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mbar { position: relative; flex: 1; min-width: 0; height: 12px; background: #050607; border-radius: 3px; overflow: hidden;
+  background-image: repeating-linear-gradient(to right, transparent 0 calc(20% - 1px), #2c3138 calc(20% - 1px) 20%); }
+.mfill { position: absolute; inset: 0; background: var(--ok); transform: scaleX(var(--v, 0)); transform-origin: left center; will-change: transform; }
+.mcell.hot .mfill { background: var(--warn); }
+.mcell.clip .mfill { background: var(--mute); }
+.mpeak { position: absolute; top: 0; bottom: 0; width: 2px; left: calc(var(--p, 0) * (100% - 2px)); background: #fff; }
+.mgr { display: flex; flex-direction: column; gap: 2px; width: 30px; flex: none; }
+.mg { position: relative; height: 5px; background: #050607; border-radius: 2px; overflow: hidden; }
+.mg i { position: absolute; inset: 0; transform: scaleX(var(--v, 0)); transform-origin: right center; background: var(--accent); }
+.mg.dyn i { background: var(--warn); }
+.mg span { display: none; }
+@media (max-width: 340px) { .mgrid { grid-template-columns: 1fr; } }
+@media (min-width: 700px) {
+  .mgrid { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 10px 6px; }
+  .mbar { order: 1; } .mgr { order: 2; } .mlbl { order: 3; }
+  .mcell { flex-direction: column; height: auto; border-left: 0; border-top: 3px solid var(--cc); padding: 4px 0 0; gap: 4px; align-items: center; }
+  .mlbl { width: 100%; text-align: center; font-size: 10px; }
+  .mbar { flex: none; width: 16px; height: clamp(90px, 22vh, 200px);
+    background-image: repeating-linear-gradient(to top, transparent 0 calc(20% - 1px), #2c3138 calc(20% - 1px) 20%); }
+  .mfill { transform: scaleY(var(--v, 0)); transform-origin: center bottom; }
+  .mpeak { left: 0; right: 0; top: auto; bottom: calc(var(--p, 0) * (100% - 2px)); width: auto; height: 2px; }
+  .mgr { flex-direction: row; width: 30px; height: 40px; gap: 4px; justify-content: center; }
+  .mg { width: 12px; height: 100%; }
+  .mg i { transform: scaleY(var(--v, 0)); transform-origin: center top; }
+}

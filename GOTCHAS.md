@@ -69,3 +69,42 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 - Cause: the pane's drag coordinates shift after a viewport resize; Engineer and Lock use blocking `prompt()` / `confirm()`.
 - Avoid: move faders with scripted PointerEvents (pointerdown / pointermove / pointerup, pointerId 1) on the `.fader`; stub `window.prompt = () => "1234"` and `window.confirm = () => true` before those buttons, again after every reload.
 - Verify: `S[fader.dataset.a]` changes and `python x32peek.py --ip 127.0.0.1 ch N` shows the new level.
+
+## webmix load stalls on an address the desk doesn't have
+- Symptom: "Reading the desk…" never finishes; the bridge keeps retrying a few addresses.
+- Cause: the X32 ignores queries for unknown addresses (see "The desk never says error"), so a core address that doesn't exist never gets a reply.
+- Avoid: the bridge's core set may only contain addresses `x32map.py` lists (e.g. `/main/m/mix/pan` and `mtx` pan don't exist).
+- Verify: the bridge log prints "ready" within ~5 s against `fakedesk.py`.
+
+## Long heredocs in the Bash tool break on quotes
+- Symptom: a subagent's `cat <<'EOF'` with many quotes fails with a shell parse error.
+- Avoid: write the file with the Write tool, then run it.
+
+## webmix serves only known static files
+- Symptom: a new page file returns 404.
+- Cause: `webmix.py` `STATIC_RE` serves only `webmix/index.html`, `css/*.css`, `js/*.js` with lower-case names (path-traversal guard).
+- Avoid: keep new files in those folders and name patterns, or widen `STATIC_RE` with a test.
+
+## webmix `get` is refused whole for one unknown address
+- Symptom: a tab stays empty; the page shows an `err` toast.
+- Cause: the bridge refuses a `{t:"get"}` if any address isn't in `x32map.py`.
+- Avoid: `want()` only x32map addresses.
+
+## webmix page waits for the bridge's bus reply
+- Symptom: changing the bus on the page doesn't redraw.
+- Cause: the remount is triggered by the bridge's `hello` reply; setting `bus` locally first hides the change.
+
+## webmix FX parameter writes depend on the slot's type
+- Symptom: an FX enum setting (e.g. DLY Mode) is refused with an `err` toast.
+- Cause: `x32map.coerce` types `/fx/N/par/PP` by the slot's `/fx/N/type` from bridge state; only DLY's int pars are listed (`FX_INT_PARS`), everything else is float 0..1. If the type was never read, an int par is refused; on undocumented types an enum par would get a float.
+- Also: FX type numbers differ between slots 1–4 and 5–8 (`FX_TYPES_1_4` / `FX_TYPES_5_8`), so type 0 on slots 5–8 is Dual GEQ, not Hall.
+
+## webmix gain-reduction bars read 0 on the practice desk
+- Cause: a GR value of -90 dB means "no reading" (fakedesk sends zeros, or the bank hasn't arrived), and is drawn as no reduction.
+
+## webmix scene save replaces the note
+- Cause: the scene list doesn't carry the note, so saving or renaming a scene from the page writes a new (possibly empty) note.
+
+## Headless Edge pauses redraws
+- Symptom: graphs don't update in a headless smoke check.
+- Avoid: the Detail graphs also redraw on a 60 ms timer; don't take a frozen headless screenshot as a page bug.

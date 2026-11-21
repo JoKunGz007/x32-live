@@ -11,6 +11,7 @@ _Supersede an entry by adding a new one that references it; never edit old entri
 - D-006 — 2026-11-21 — "Same picture" through `watch` on the desk, not by scripting X32-Edit
 - D-007 — 2026-11-21 — Practice desk (`fakedesk.py`) for rehearsing with X32-Edit
 - D-008 — 2026-11-21 — Browser mixer `webmix.py`: stdlib bridge, read-only by default, engineer PIN
+- D-009 — 2026-11-21 — webmix V2: full mixer (Home, Detail, FX, Scenes, Meters, Routing)
 
 ## D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
 Status: accepted
@@ -58,3 +59,17 @@ Status: accepted (V1 in progress)
 Decision: The iPad's X32-Mix app is gone from the App Store, so phones and tablets get a web page. Browsers can't send UDP, so `webmix.py` on the laptop serves the page and relays WebSocket <-> OSC (one UDP socket to the desk, reusing `x32peek.py`'s codec). Standard library only (D-002), so the WebSocket server is hand-written. It starts read-only; `--allow-write` turns writes on. It never writes at startup or on connect: it only reads, subscribes (`/xremote`, `/meters/1`, `/meters/2`) and re-reads slowly to heal lost packets. Writes go through an allowlist (channel/DCA/Main/bus fader and on, sends level and on; no names, EQ, routing, FX). The full mixer needs the engineer PIN (random at startup or `--pin`); without it a page is a musician page that can only change the sends to its own bus and that bus's master. A device can be locked to its bus; changing the bus then needs the PIN. The lock lives in the browser, so clearing site data undoes it; the PA mix stays protected by the PIN either way.
 Rationale: one page for the user's iPad and the band's phones, nothing to install. Rejected: Server-Sent Events + POST (task asked for WebSocket, and two channels are more to keep in step); relying on Mixing Station alone (paid per device; its Pro edition does have per-bus permissions, `NOTES.md`).
 Evidence: `webmix.py`, `webmix/index.html`, `tests/test_webmix.py` (`test_loads_desk_state_without_writing`, `test_read_only_refuses_writes`, `test_musician_only_own_bus`)
+
+## D-009 — 2026-11-21 — webmix V2: full mixer (Home, Detail, FX, Scenes, Meters, Routing)
+Status: accepted (built 2026-11-22; not yet on the real desk)
+Decision: Extend webmix to a full mixer with a tab layout like M32-Mix/X32-Mix (original look, no Behringer artwork): Home (8-fader banks by layer: Ch 1-8 … 25-32, Aux, FX returns, Bus 1-8/9-16, Matrix+Main, DCA; pan, mute groups, solo, sends-on-fader), Detail (preamp, gate, dynamics, EQ graph, sends, name/colour), FX, Scenes, Meters, Routing. Addresses and value scales come from `docs/x32-osc-reference.md`.
+- Bridge: reads a core set at start (as V1), loads detail values on demand when a page asks (`get`), caches everything it has seen. Write checks use one table of address patterns with type and range; nothing outside it is written.
+- Roles unchanged: musician pages only change their own bus sends; everything else needs the engineer PIN. Scene recall/save and routing/output patch changes also need press-and-hold to confirm.
+- Page split into plain ES modules under `webmix/` (no build step, stdlib server).
+- Core set = V1 + every strip's name/colour/fader/on/pan, mute groups, ch groups; sends of ch only (all strips' sends took 6 s to load; others come by `get`). Scene slots 0–99; scene safes not handled. After a recall the bridge re-reads the core set (whether the real desk pushes recall changes over /xremote is unverified).
+- The scene list is a read: any role, also read-only. Recall and save need `--allow-write` + engineer.
+- Detail maps channel source "In N" to headamp N−1 (default routing) until the bridge reads `/-ha/NN/index`; the page says so.
+- `fakedesk.py` gets defaults for every address in the table, scene names and recall (restores a stored snapshot), so all screens can be practised offline.
+Rationale: the user asked for a full replacement for the removed X32-Mix iPad app that runs in any browser on ASUS_58. Behringer's MX-Mix (early access) and Mixing Station were offered as alternatives; the user chose to build. Built in phases: bridge+fakedesk, Home, Detail, Scenes+Meters, FX+Routing.
+Evidence: research 2026-11-21 (drewbrashler.com X32-Mix v3 tutorials; Maillot "Unofficial X32/M32 OSC Remote Protocol" v4.02); `docs/x32-osc-reference.md`
+

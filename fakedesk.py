@@ -7,11 +7,12 @@
 Then in X32-Edit connect to IP 127.0.0.1, and/or run
     python x32peek.py --ip 127.0.0.1 status / watch
 
-It is a stand-in, not a full X32: it stores the common mixer values (channel,
-aux, FX return, bus, matrix, main, DCA, headamp), answers reads, applies
-writes, tells /xremote subscribers about every change, and sends made-up
-meter levels. Anything it does not know is listed in fakedesk.log, so gaps
-show up there.
+It is a stand-in, not a full X32: it stores every value in x32map.py (channels,
+aux, FX returns, buses, matrices, main, DCAs, headamps, FX, routing, scene
+names...), answers reads, applies writes, tells /xremote subscribers about every
+change, keeps 100 scene slots (/save stores a snapshot, /-action/goscene restores
+it) and sends made-up meter levels. Anything it does not know is listed in
+fakedesk.log, so gaps show up there.
 """
 
 import argparse
@@ -19,10 +20,12 @@ import math
 import os
 import random
 import socket
+import struct
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import x32map  # noqa: E402
 from x32peek import osc_message, osc_parse  # noqa: E402
 
 SUB_LIFETIME_S = 10.0
@@ -33,63 +36,16 @@ METER_SIZES = {0: 70, 1: 96, 2: 49, 3: 22, 4: 82, 5: 27, 6: 4, 7: 16, 8: 6,
                9: 32, 10: 32, 11: 5, 12: 4, 13: 48, 14: 80, 15: 50, 16: 48}
 
 
-def _strip(store, base, name="", source=None, preamp=True, sends=16, send_pan=True, grp=True):
-    store[base + "/config/name"] = ["s", name]
-    store[base + "/config/icon"] = ["i", 1]
-    store[base + "/config/color"] = ["i", 0]
-    if source is not None:
-        store[base + "/config/source"] = ["i", source]
-    if preamp:
-        store[base + "/preamp/trim"] = ["f", 0.5]
-        store[base + "/preamp/invert"] = ["i", 0]
-        store[base + "/preamp/hpon"] = ["i", 0]
-        store[base + "/preamp/hpslope"] = ["i", 0]
-        store[base + "/preamp/hpf"] = ["f", 0.0]
-        for k in ("gate/on", "dyn/on", "insert/on"):
-            store[base + "/" + k] = ["i", 0]
-        store[base + "/eq/on"] = ["i", 1]
-    store[base + "/mix/on"] = ["i", 1]       # /node order matters: on, fader, st, pan, mono, mlevel
-    store[base + "/mix/fader"] = ["f", 0.0]
-    store[base + "/mix/st"] = ["i", 1]
-    store[base + "/mix/pan"] = ["f", 0.5]
-    store[base + "/mix/mono"] = ["i", 0]
-    store[base + "/mix/mlevel"] = ["f", 0.0]
-    for b in range(1, sends + 1):
-        p = base + "/mix/%02d" % b
-        store[p + "/on"] = ["i", 1]
-        store[p + "/level"] = ["f", 0.0]
-        if send_pan and b % 2:
-            store[p + "/pan"] = ["f", 0.5]
-            store[p + "/type"] = ["i", 3]
-    if grp:
-        store[base + "/grp/dca"] = ["i", 0]
-        store[base + "/grp/mute"] = ["i", 0]
+PREPOS = "/-show/prepos/current"
+INT16_BANKS = (15, 16)  # sent as int16 words, like the desk (reference section 6)
 
 
 def default_store(ip, name):
+    """Every address in x32map at its default, in /node order."""
     s = {}
-    for n in range(1, 33):
-        _strip(s, "/ch/%02d" % n, source=n)
-    for n in range(1, 9):
-        _strip(s, "/auxin/%02d" % n, source=n + 32)
-        _strip(s, "/fxrtn/%02d" % n, preamp=False)
-    for n in range(1, 17):
-        _strip(s, "/bus/%02d" % n, preamp=False, sends=6)
-    for n in range(1, 7):
-        _strip(s, "/mtx/%02d" % n, preamp=False, sends=0, grp=False)
-    _strip(s, "/main/st", preamp=False, sends=6, grp=False)
-    _strip(s, "/main/m", preamp=False, sends=6, grp=False)
-    for n in range(1, 9):
-        s["/dca/%d/on" % n] = ["i", 1]
-        s["/dca/%d/fader" % n] = ["f", 0.75]
-        s["/dca/%d/config/name" % n] = ["s", ""]
-        s["/dca/%d/config/color" % n] = ["i", 0]
-    for n in range(128):
-        s["/headamp/%03d/gain" % n] = ["f", 12 / 72]  # 0 dB
-        s["/headamp/%03d/phantom" % n] = ["i", 0]
-    for n in range(1, 7):
-        s["/config/mute/%d" % n] = ["i", 0]
-    s["/-show/prepos/current"] = ["i", 0]
+    for a in x32map.all_addresses():
+        spec = x32map.lookup(a)
+        s[a] = [spec.tag, spec.default]
     s["/config/name"] = ["s", name]
     return s
 
@@ -123,6 +79,31 @@ def apply_demo(s):
     for ch in range(5, 12):
         s["/ch/%02d/grp/dca" % ch] = ["i", 2]
     s["/main/st/mix/fader"] = ["f", 0.75]
+    # FX rack: 1 Hall and 2 Plate fed by buses 13/14, 3 Stereo Delay (enum pars are ints), 4 Chorus, 5 GEQ
+    for n, t, src in ((1, 0, 13), (2, 5, 14), (3, 10, 15), (4, 13, 16)):
+        s["/fx/%d/type" % n] = ["i", t]
+        s["/fx/%d/source/l" % n] = s["/fx/%d/source/r" % n] = ["i", src]
+    s["/fx/3/par/02"] = ["f", 0.15]
+    s["/fx/3/par/03"] = ["i", 0]
+    s["/fx/3/par/04"] = ["i", 4]
+    s["/fx/3/par/05"] = ["i", 2]
+    s["/fx/5/type"] = ["i", 1]
+    for n, name in ((1, "Hall"), (3, "Plate"), (5, "Delay"), (7, "Chorus")):
+        s["/fxrtn/%02d/config/name" % n] = ["s", name]
+        s["/fxrtn/%02d/mix/fader" % n] = ["f", 0.6]
+
+
+def apply_demo_scenes(desk):
+    """Scene 0 "Soundcheck" = the demo as loaded; scene 1 "Show" = a few faders and a mute changed."""
+    desk.save_scene(0, "Soundcheck", "demo")
+    base = {a: list(v) for a, v in desk.store.items() if not a.startswith("/-show/")}
+    desk.store["/ch/05/mix/fader"] = ["f", 0.80]
+    desk.store["/ch/09/mix/fader"] = ["f", 0.65]
+    desk.store["/ch/04/mix/on"] = ["i", 1]
+    desk.store["/main/st/mix/fader"] = ["f", 0.80]
+    desk.save_scene(1, "Show", "demo")
+    desk.store.update({a: list(v) for a, v in base.items()})
+    desk.store[PREPOS] = ["i", 0]
 
 
 _ONOFF = {"on", "st", "mono", "invert", "hpon", "phantom"}
@@ -176,6 +157,7 @@ class FakeDesk:
         self.store = default_store(host, name)
         self.xremote = {}  # client addr -> expiry
         self.meters = {}   # (client addr, bank) -> expiry
+        self.scenes = {}   # slot -> {"name", "note", "snap": {address: (tag, value)}}
         self.unknown = set()
         self.nodes_asked = 0
         self.log_path = log_path
@@ -244,6 +226,16 @@ class FakeDesk:
             if self.nodes_asked % 200 == 0:
                 self.log("%d /node requests answered so far (last %s)" % (self.nodes_asked, path))
             self.reply(src, "node", ("s", text))
+        elif address == "/save" and len(args) >= 3 and args[0] == "scene" and isinstance(args[1], int):
+            n = args[1]
+            if 0 <= n <= 99:
+                self.save_scene(n, args[2], args[3] if len(args) > 3 else "")
+                self.log("scene %d saved as %r (from %s:%d)" % (n, args[2], src[0], src[1]))
+                self.reply(src, "/save", ("s", "scene"), ("i", 1))
+            else:
+                self.reply(src, "/save", ("s", "scene"), ("i", 0))
+        elif address == "/-action/goscene" and args and isinstance(args[0], int):
+            self.recall_scene(args[0], now)
         elif not args:  # read
             if address in self.store:
                 tag, v = self.store[address]
@@ -265,6 +257,61 @@ class FakeDesk:
                     del self.xremote[client]
                 elif client != src:
                     self.reply(client, address, (tag, args[0]))
+            if address.startswith("/fx/") and address.endswith("/type"):
+                self.fx_type_changed(address[:-len("/type")], now)
+
+    def fx_type_changed(self, slot, now):
+        """A new FX type: its enum parameters become ints, the rest floats; tell every subscriber.
+
+        Stand-in for the desk loading the type's parameter set [real values UNCONFIRMED]."""
+        tag_v = self.store.get(slot + "/type", ["i", 0])
+        changed = {}
+        for k in range(1, 65):
+            a = "%s/par/%02d" % (slot, k)
+            r = x32map.fx_par_range(a, tag_v[1])
+            cur = self.store.get(a)
+            if cur is None:
+                continue
+            if r and cur[0] != "i":
+                self.store[a] = ["i", r[1]]
+            elif not r and cur[0] != "f":
+                self.store[a] = ["f", 0.5]
+            else:
+                continue
+            changed[a] = tuple(self.store[a])
+        for client, expiry in list(self.xremote.items()):
+            if expiry >= now:
+                for a, (tag, v) in changed.items():
+                    self.reply(client, a, (tag, v))
+
+    def save_scene(self, n, name, note=""):
+        """Store a snapshot of every live value (not the scene list itself) in slot n."""
+        snap = {a: tuple(v) for a, v in self.store.items() if not a.startswith("/-show/")}
+        self.scenes[n] = {"name": name, "note": note, "snap": snap}
+        self.store["/-show/showfile/scene/%03d/name" % n] = ["s", name]
+        self.store["/-show/showfile/scene/%03d/hasdata" % n] = ["i", 1]
+
+    def recall_scene(self, n, now=None):
+        """Restore slot n; every value that changes is pushed to /xremote subscribers."""
+        sc = self.scenes.get(n)
+        if sc is None:
+            self._unknown("goscene %d (empty slot, ignored)" % n)
+            return
+        now = time.monotonic() if now is None else now
+        changed = {}
+        for a, (tag, v) in sc["snap"].items():
+            if self.store.get(a) != [tag, v]:
+                self.store[a] = [tag, v]
+                changed[a] = (tag, v)
+        self.store[PREPOS] = ["i", n]
+        changed[PREPOS] = ("i", n)
+        self.log("scene %d (%s) recalled: %d values changed" % (n, sc["name"], len(changed)))
+        for client, expiry in list(self.xremote.items()):
+            if expiry < now:
+                del self.xremote[client]
+                continue
+            for a, (tag, v) in changed.items():
+                self.reply(client, a, (tag, v))
 
     def _unknown(self, what):
         if what not in self.unknown:
@@ -285,7 +332,6 @@ class FakeDesk:
         return out
 
     def send_meters(self):
-        import struct
         now = time.monotonic()
         for key, expiry in list(self.meters.items()):
             client, bank, reply_to = key
@@ -293,8 +339,16 @@ class FakeDesk:
                 del self.meters[key]
                 continue
             count = METER_SIZES.get(bank, 96)
-            levels = self.meter_levels(bank, count)
-            blob = struct.pack("<i", count) + struct.pack("<%df" % count, *levels)
+            if bank in INT16_BANKS:  # count = words; each word is two int16
+                levels = self.meter_levels(bank, count * 2)
+                if bank == 15:   # RTA: dB * 256
+                    vals = [max(-32768, int(20 * math.log10(max(v, 1e-6)) * 256)) for v in levels]
+                else:            # gains 0..1 * 32767
+                    vals = [min(32767, int(v * 32767)) for v in levels]
+                blob = struct.pack("<i", count) + struct.pack("<%dh" % len(vals), *vals)
+            else:
+                levels = self.meter_levels(bank, count)
+                blob = struct.pack("<i", count) + struct.pack("<%df" % count, *levels)
             try:
                 self.reply(client, reply_to, ("b", blob))
             except OSError:
@@ -336,6 +390,7 @@ def main(argv=None):
     desk = FakeDesk(args.host, args.port, log_path=args.log, verbose=not args.quiet)
     if args.demo:
         apply_demo(desk.store)
+        apply_demo_scenes(desk)
     print("Practice X32 listening on %s:%d. In X32-Edit connect to %s. Log: %s. Ctrl+C stops."
           % (args.host, desk.port, args.host, args.log))
     sys.stdout.flush()

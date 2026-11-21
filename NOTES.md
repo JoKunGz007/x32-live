@@ -36,3 +36,6 @@
 - Phones/tablets on ASUS_58 open `http://192.168.50.240:8032` (the bridge also prints every address it serves on). Without the PIN a page can change only its chosen bus's sends (in-ear mix). To hand a phone to a musician: Engineer → PIN, Sends, pick their bus, **Lock to bus**; the PIN unlocks it again.
 - Practice first on the laptop: `python fakedesk.py --demo --quiet`, then `python webmix.py --ip 127.0.0.1 --allow-write --pin 1234`, open http://127.0.0.1:8032.
 - With `--allow-write` every page change goes to the desk: during a show only with the user's yes (D-001).
+- `fakedesk.py` writes `fakedesk.log` in the repo unless given `--log`.
+- JS error check without the browser pane: headless Edge + DevTools protocol (stdlib WebSocket). Scratchpad scripts, not in the repo: `allsmoke.py` (every tab, 3 sizes, write and read-only, 2026-11-22), `det_smoke.py`, `fx_smoke.py`, `smoke2.py` (per tab).
+- V2 on the real desk, still to check: names/faders/meters match; after an FX type change, does the desk push the new par values or is the bridge's re-read needed; after a scene recall, does `/xremote` push the changes; meter bank 4 offsets (outputs 40, P16 56, aux sends 72, AES 78, monitor 80) and bank 2 past 24 are unconfirmed; GEQ band centres and Master range; `/-show/prepos/current` may be a page cursor, not the loaded scene.

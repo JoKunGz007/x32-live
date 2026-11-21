@@ -1,0 +1,79 @@
+/* FX tab (loaded by js/fx.js). Uses the variables from app.css. */
+.fxview .fxwrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.fxhint { font-size: 12px; color: var(--dim); margin: 2px 2px 8px; }
+
+/* rack */
+.fxrack { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.fxcard { background: var(--strip); border: 1px solid var(--line); border-radius: 10px; padding: 6px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fxcard.ins { background: var(--panel); }
+.fxhead { display: flex; align-items: baseline; gap: 8px; text-align: left; background: var(--panel);
+  padding: 6px 10px; min-width: 0; }
+.fxcard.ins .fxhead { background: var(--strip); }
+.fxnum { font-weight: 700; color: var(--accent); flex: none; }
+.fxname { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxshort { font-size: 11px; color: var(--dim); flex: none; }
+.fxsrc { font-size: 12px; color: var(--dim); padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxret { display: flex; gap: 6px; height: 190px; }
+.fxretcol { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel);
+  border-radius: 8px; padding: 2px; }
+.fxretlab { font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; padding: 2px; }
+.fxretdb { font-size: 12px; text-align: center; height: 16px; font-variant-numeric: tabular-nums; }
+.fxretbody { flex: 1; min-height: 0; display: flex; gap: 3px; padding: 2px 4px; }
+.fxretcol.off .fxretbody { opacity: .5; }
+.fxopen { width: 100%; }
+
+/* editor */
+.fxbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.fxback { flex: none; }
+.fxtitle { flex: 1 1 140px; min-width: 0; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.fxnav { display: flex; gap: 4px; flex-wrap: wrap; }
+.fxnav button { min-width: 44px; padding: 0 8px; }
+.fxnav button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fxside { margin-bottom: 8px; }
+.fxtop { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 10px; }
+.fxhs { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fxlab { font-size: 12px; color: var(--dim); }
+.fxnow { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxsel { font-size: 16px; width: 100%; min-width: 0; }
+.fxhold { width: 100%; background: #3a2a0a; border-color: var(--warn); color: #ffd27a; font-weight: 700; }
+.fxpars { min-width: 0; }
+.fxknobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.fxknobs .knob { height: auto; min-height: 72px; padding: 4px 2px; background: var(--strip);
+  border: 1px solid var(--line); border-radius: 8px; touch-action: none; }
+.fxknobs .knob svg { width: 36px; height: 36px; }
+.fxknobs .knob .kv { font-size: 12px; color: var(--text); line-height: 15px; }
+.fxknobs .knob .kl { font-size: 11px; text-align: center; }
+.fxenum { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px;
+  min-height: 72px; padding: 4px; background: var(--strip); border: 1px solid var(--line); border-radius: 8px; }
+.fxenum .kl { font-size: 11px; color: var(--dim); text-align: center; }
+.fxenum .fxsel { padding: 0 4px; }
+.fxmore { width: 100%; margin-top: 8px; }
+
+/* graphic EQ: 31 bands, scrolls sideways inside its box on small screens */
+.geq { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; height: 260px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px;
+  background-image: linear-gradient(to bottom, transparent calc(50% - 1px), #3a3f46 calc(50% - 1px), #3a3f46 50%, transparent 50%); }
+.geqband { flex: 0 0 44px; display: flex; flex-direction: column; align-items: stretch; min-height: 0; }
+.geqdb { font-size: 10px; text-align: center; height: 14px; font-variant-numeric: tabular-nums; color: var(--dim); }
+.geqhz { font-size: 10px; text-align: center; height: 14px; color: var(--dim); }
+.geq .fader { min-width: 0; }
+.geq .fader .zero { display: none; }
+
+@media (min-width: 700px) {
+  .fxrack { grid-template-columns: repeat(2, 1fr); }
+  .fxtop { grid-template-columns: repeat(3, 1fr); }
+  .fxknobs { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .fxret { height: 220px; }
+}
+@media (min-width: 1000px) {
+  .fxrack { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-height: 520px) {
+  .fxret { height: 150px; }
+  .geq { height: 200px; }
+}
