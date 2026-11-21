@@ -244,7 +244,8 @@ function editor(wrap, n) {
     else generic(parBox, n);
     C.applyEditable();
   };
-  C.own(parBox, C.bind(a.type, drawPars));
+  // owned by `top`, not parBox: redraws dispose parBox and would drop this bind
+  C.own(top, C.bind(a.type, drawPars));
   if (!parBox.firstChild) drawPars(C.S[a.type]);
   C.want([a.type].concat(n <= 4 ? [a.srcL, a.srcR] : []));
 }

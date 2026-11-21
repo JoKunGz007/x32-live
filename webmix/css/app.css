@@ -107,6 +107,12 @@ button.ro, .knob.ro { opacity: .55; }
 
 @media (min-width: 700px) { :root { --sw: 72px; } .strip .name .txt { font-size: 13px; } }
 @media (max-width: 420px) { #mode { display: none; } #tabs button { padding: 0 9px; } }
+/* phones: the six tabs get their own full-width row so none hide off-screen */
+@media (max-width: 600px) {
+  header { flex-wrap: wrap; row-gap: 6px; }
+  #tabs { order: 3; flex: 1 0 100%; overflow-x: visible; }
+  #tabs button { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 13px; }
+}
 @media (max-height: 520px) {
   .hbar { flex-wrap: nowrap; overflow-x: auto; }
   .hbar .layers { overflow: visible; }

@@ -69,6 +69,16 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 - Cause: the pane's drag coordinates shift after a viewport resize; Engineer and Lock use blocking `prompt()` / `confirm()`.
 - Avoid: move faders with scripted PointerEvents (pointerdown / pointermove / pointerup, pointerId 1) on the `.fader`; stub `window.prompt = () => "1234"` and `window.confirm = () => true` before those buttons, again after every reload.
 - Verify: `S[fader.dataset.a]` changes and `python x32peek.py --ip 127.0.0.1 ch N` shows the new level.
+- After every navigate/reload: helpers you injected (e.g. a drag helper) and the prompt stub are gone, and the page is back to Musician. Stub `prompt`, wait until `#mode` starts with "Musician" (it reads "Musician · writes on"), then click `#rolebtn`; an earlier click does nothing. `nav#tabs` stays hidden until Engineer.
+- Faders have a non-linear curve (0.5 → 0.7 of the track is -2 → +6.6 dB): use small drags. The same PointerEvent drag works on `.knob` (vertical).
+- `javascript_tool`: no top-level `return`; make the last expression the result.
+- Meter fills grow in width on phones and in height from 700 px up; measure both when checking movement. Aux meters stay at 0 on fakedesk (it only animates named channels in banks 0/1).
+- Scene save and overwrite show the same toast: check the scene list or desk state, not the toast.
+
+## webmix bind owned by a box that gets redrawn
+- Symptom: a part of the page stops following the desk after its first redraw (seen in FX: after a type change and back, the knobs stayed generic).
+- Cause: `C.dispose(box)` also releases binds owned by `box` itself, not only its children.
+- Avoid: own a bind on an element that outlives the redraw (fx.js owns the type bind on `top`, detail.js owns the source bind on `ha` and redraws `inner`).
 
 ## webmix load stalls on an address the desk doesn't have
 - Symptom: "Reading the desk…" never finishes; the bridge keeps retrying a few addresses.
