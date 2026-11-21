@@ -3,12 +3,12 @@
 _The current state only, not a log. Over ~200 lines: move finished entries to `docs/archive/PLAN-<date>.md` and leave a pointer._
 
 ## Current checkpoint (2026-11-21)
-- `x32peek.py` (scan / status / ch N / meters / watch, read-only; `set` behind `--allow-write`): `python -m unittest discover -s tests -v` → 14 tests OK on 2026-11-21 (Python 3.14.6), against the fake desk in `tests/test_x32peek.py`. The tests also check that the read commands send no writes.
+- `x32peek.py` (scan / status / ch N / meters / watch, read-only; `set` behind `--allow-write`): `python -m unittest discover -s tests -v` → 18 tests OK on 2026-11-21 (Python 3.14.6), against the test responder in `tests/test_x32peek.py` and `fakedesk.py` (`tests/test_fakedesk.py`). The tests also check that the read commands send no writes.
 - `watch` (D-006): subscribes with `/xremote`, renews it every 9 s, collapses a fader move into one line, hides `/-stat` screen noise. Tested offline only.
 - `python x32peek.py scan` on the laptop with no desk attached → "No X32 answered", exit 1 (expected).
-- X32-Edit 4.4 downloaded, signature checked and extracted. It has not been run. Hash and path are in `NOTES.md`.
+- X32-Edit 4.4 downloaded, signature checked and extracted (hash and path in `NOTES.md`). It has been run against the practice desk only.
 - `fakedesk.py` with X32-Edit 4.4 (checked 2026-11-21, screenshots): X32-Edit connects to 127.0.0.1, completes a full sync (about 2,000 `/node` requests), and shows the demo names, faders, mutes, DCAs, 48V and moving meters. Moving the Vox fader, muting Ch 02 and turning on 48V in X32-Edit each showed up in `x32peek watch` (D-007). Routing, outputs, FX and preferences screens get empty answers, so they show defaults.
-- **Not verified:** nothing has been tested against a real X32. That includes the meter layout (D-003), the desk firmware version, and running x32peek alongside X32-Edit.
+- **Not verified:** nothing has been tested against a real X32. That includes the meter layout (D-003), the desk firmware version, and running x32peek alongside X32-Edit on a real desk (this works on the practice desk).
 
 ## Next
 1. At the venue: connect the laptop (see `NOTES.md`), check the firmware in Setup, start X32-Edit. Done = X32-Edit shows the desk live.
