@@ -72,6 +72,8 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 - After every navigate/reload: helpers you injected (e.g. a drag helper) and the prompt stub are gone, and the page is back to Musician. Stub `prompt`, wait until `#mode` starts with "Musician" (it reads "Musician · writes on"), then click `#rolebtn`; an earlier click does nothing. `nav#tabs` stays hidden until Engineer.
 - Faders have a non-linear curve (0.5 → 0.7 of the track is -2 → +6.6 dB): use small drags. The same PointerEvent drag works on `.knob` (vertical).
 - `javascript_tool`: no top-level `return`; make the last expression the result.
+- Simpler engineer login (2026-11-22; the pane may also just say "prompt() is not supported"): `localStorage.setItem("wm.pin","1234")` (the bridge's PIN), reload; `removeItem` afterwards.
+- Click coordinates are in the screenshot's own frame, not CSS pixels (469x1015 for a 375x812 viewport): an unscaled tap at phone size hits the neighbouring button (MON "tapped" TALK B). Click by `ref` or scale. The "desktop" preset is ~400 px wide; use a custom 1280x800 for laptop.
 - Meter fills grow in width on phones and in height from 700 px up; measure both when checking movement. Aux meters stay at 0 on fakedesk (it only animates named channels in banks 0/1).
 - Scene save and overwrite show the same toast: check the scene list or desk state, not the toast.
 
@@ -146,15 +148,6 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 ## CDP `Runtime.evaluate` keeps top-level `const`
 - Symptom: a second snippet with `const i` throws "already declared".
 - Avoid: wrap test snippets in `{ }` or an async IIFE.
-
-## Browser pane: no `prompt()`, so no engineer PIN
-- Symptom: the ENGINEER button does nothing in the browser pane; the console says "prompt() is not supported".
-- Avoid: run `localStorage.setItem("wm.pin","1234")` (the bridge's PIN) and reload; `removeItem` afterwards.
-
-## Browser pane: click coordinates are not CSS pixels
-- Symptom: a tap at a phone-size viewport hits the button next to the one meant (MON tapped TALK B).
-- Cause: screenshots report their own coordinate frame (e.g. 469x1015 for a 375x812 viewport).
-- Avoid: click by `ref`, or scale by frame/viewport. The pane's "desktop" preset is ~400 px wide; use a custom 1280x800 for laptop.
 
 ## webmix CSS: `main.view` beats `.home`
 - Symptom: a Home layout rule has no effect.

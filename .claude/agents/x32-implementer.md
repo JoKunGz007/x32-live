@@ -19,7 +19,7 @@ You carry out one settled plan step for the parent. The parent has made the desi
 ## Never
 - Talk to the real desk (192.168.50.94 or any non-127.0.0.1 X32), even read-only. That's the parent's and the user's call (D-001).
 - Change the default to writes-enabled, or add a write burst at connect.
-- Edit `PLAN.md`, `DECISIONS.md`, `GOTCHAS.md`, `NOTES.md` or `README.md`; report what they need instead.
+- Edit `PLAN.md`, `DECISIONS.md`, `GOTCHAS.md`, `NOTES.md`, `docs/testing.md` or `README.md`; report what they need instead.
 - Broaden scope, refactor adjacent code, commit or push.
 
 ## Stop and return to the parent when

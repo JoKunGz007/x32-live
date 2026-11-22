@@ -1,4 +1,5 @@
 # X32 OSC reference (for the webmix browser mixer)
+Status: current, checked 2026-11-22 (doc-derived; §8 mostly not yet checked on the real desk)
 
 Source: Patrick-Gilles Maillot, "Unofficial X32/M32 OSC Remote Protocol", doc version 4.02-01 (12 Jan 2020, "applies to FW 4.0 and later").
 Read as text from https://tostibroeders.nl/wp-content/uploads/2020/02/X32-OSC.pdf . Other mirrors: static.makemusic.tn, wiki.munichmakerlab.de, zikinf.com. Author: https://sites.google.com/site/patrickmaillot/x32 , repo https://github.com/pmaillot/X32-Behringer .
@@ -1476,11 +1477,11 @@ Gain reduction: gate GR and dyn GR are linear gain, 1.0 = no reduction, lower = 
 
 ## 8. Verify with read-only gets on the real desk (FW 4.09)
 
-1. `/info` firmware string; that `/node ,s "ch/01/config"` returns the format above.
+1. `/info` firmware string (done 2026-11-21: 4.09, `NOTES.md` § Venue network); that `/node ,s "ch/01/config"` returns the format above.
 2. `/ch/01/mix/on` polarity (1 = unmuted); mute-group ON meaning; `grp/mute` and `grp/dca` bit order.
 3. Whether `mix/MM/level` snaps on 161 steps (read sends set to known dB).
 4. Headamp index each used channel returns via `/-ha/NN/index` (AES50 box vs local XLR).
 5. FX 5-8 type numbering and whether `/fx/5..8/source/*` exists.
-6. Meter blob decode (endianness) and gate/dyn GR convention with a live signal.
+6. Meter blob decode (endianness: works on the real desk 2026-11-21, `x32peek meters`; channel mapping with a real signal still open, D-003) and gate/dyn GR convention with a live signal.
 7. How to read the currently loaded scene (`/-show/prepos/current` is the page cursor).
 8. Anything new in FW 4.03-4.09 (not in the 4.02 document).

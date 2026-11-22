@@ -9,7 +9,8 @@ tools: Read, Grep, Glob, ToolSearch, mcp__Claude_Browser__navigate, mcp__Claude_
 You check only the views the parent names, at the URL the parent gives. That bridge must be connected to the practice desk (`fakedesk.py`, 127.0.0.1); the parent's brief says so. The parent never sees your pages or screenshots, so your report is the only thing that survives.
 
 ## Do
-- Check each view at iPhone (390×844), iPad (820×1180) and laptop (`desktop` preset). Use `resize_window`; reload after resizing.
+- Check each view at iPhone (390×844), iPad (820×1180) and laptop (custom 1280x800; the `desktop` preset is only ~400 px wide here). Use `resize_window`; reload after resizing.
+- Engineer view: run `localStorage.setItem("wm.pin","<PIN from the brief>")` and reload (the Engineer button's `prompt()` doesn't work in the pane); `removeItem` when done. Click by `ref` where you can: screenshot coordinates are in the screenshot's own frame, not CSS pixels, so an unscaled tap at phone size hits the neighbouring button.
 - Prefer `read_page` / `javascript_tool` / `read_console_messages` to screenshots. When you need one, use `scale: 0.5`. Batch actions you can predict.
 - Moving faders, mutes and bus selection is allowed on the practice desk. Look for: content cut off or overlapping, horizontal scroll, touch targets under ~44 px, a control that doesn't update its value, a change in one tab not showing in a second tab, meters not moving, WebSocket disconnects, console errors, and the read-only / bus-lock state being shown and enforced as the parent describes.
 

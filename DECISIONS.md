@@ -6,13 +6,14 @@ _Supersede an entry by adding a new one that references it; never edit old entri
 - D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
 - D-002 — 2026-11-21 — x32peek is plain-socket Python, read-only by default
 - D-003 — 2026-11-21 — Meters read from `/meters/1`, first 32 values = inputs (unverified)
-- D-004 — 2026-11-21 — Repo stays local; no GitHub remote without asking
+- D-004 — 2026-11-21 — Repo stays local; no GitHub remote without asking (superseded 2026-11-22: private remote)
 - D-005 — 2026-11-21 — X32-Edit is the control app; x32peek only observes
 - D-006 — 2026-11-21 — "Same picture" through `watch` on the desk, not by scripting X32-Edit
 - D-007 — 2026-11-21 — Practice desk (`fakedesk.py`) for rehearsing with X32-Edit
 - D-008 — 2026-11-21 — Browser mixer `webmix.py`: stdlib bridge, read-only by default, engineer PIN
 - D-009 — 2026-11-21 — webmix V2: full mixer (Home, Detail, FX, Scenes, Meters, Routing)
 - D-010 — 2026-11-22 — webmix V3: the remaining X32-Mix features, so it works standalone
+- D-011 — 2026-11-22 — webmix looks like M32-Mix (first pass)
 
 ## D-001 — 2026-11-21 — Desk changes during a show need the user's yes, per change
 Status: accepted
@@ -33,8 +34,9 @@ Rationale: This comes from the community X32 OSC documentation, from memory, and
 Evidence: `x32peek.py` `cmd_meters`, `parse_meter_blob`
 
 ## D-004 — 2026-11-21 — Repo stays local; no GitHub remote without asking
-Status: accepted
+Status: superseded 2026-11-22
 Decision: No remote is created or pushed to unless the user asks.
+Update 2026-11-22: at the user's request the repo now has a private remote, https://github.com/JoKunGz007/x32-live (`origin`). Push only when the user asks.
 Evidence: handoff `x32-live-handoff-2026-11-21a.md`
 
 ## D-005 — 2026-11-21 — X32-Edit is the control app; x32peek only observes
