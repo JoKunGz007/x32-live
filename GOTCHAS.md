@@ -146,3 +146,17 @@ Network setup traps (subnet clash with hotel Wi-Fi, hotel Wi-Fi client isolation
 ## CDP `Runtime.evaluate` keeps top-level `const`
 - Symptom: a second snippet with `const i` throws "already declared".
 - Avoid: wrap test snippets in `{ }` or an async IIFE.
+
+## Browser pane: no `prompt()`, so no engineer PIN
+- Symptom: the ENGINEER button does nothing in the browser pane; the console says "prompt() is not supported".
+- Avoid: run `localStorage.setItem("wm.pin","1234")` (the bridge's PIN) and reload; `removeItem` afterwards.
+
+## Browser pane: click coordinates are not CSS pixels
+- Symptom: a tap at a phone-size viewport hits the button next to the one meant (MON tapped TALK B).
+- Cause: screenshots report their own coordinate frame (e.g. 469x1015 for a 375x812 viewport).
+- Avoid: click by `ref`, or scale by frame/viewport. The pane's "desktop" preset is ~400 px wide; use a custom 1280x800 for laptop.
+
+## webmix CSS: `main.view` beats `.home`
+- Symptom: a Home layout rule has no effect.
+- Cause: `main.view { display: flex }` is more specific than `.home`.
+- Avoid: write `main.view.home`. Also: `webmix/css/*` are CRLF; multi-line replace scripts fail silently on them.

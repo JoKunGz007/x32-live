@@ -487,7 +487,7 @@ function tabEq(i) {
       const sx = bandSecs(bd.type, bd.F, bd.G, bd.Q, b >= nb / 2);
       const db = ws.map(w0 => sx.reduce((a, x) => a + magDb(x, w0), 0));
       if (on) db.forEach((d, k) => { total[k] += d; });
-      s += `<path class="gb" style="stroke:${BAND_COL[b]}" d="${pathOf(db.map((d, k) => [X(freqs[k]), Y(d)]))}"/>`;
+      s += `<path class="gb" d="${pathOf(db.map((d, k) => [X(freqs[k]), Y(d)]))}"/>`;
     });
     if (hp && num(hp.on, 0)) {
       const sx = lowCutSecs(SC.hpf.r(num(hp.f, 0)), num(hp.slope, 0));
@@ -498,7 +498,7 @@ function tabEq(i) {
     s += `<path class="gc${on ? "" : " off"}" d="${pathOf(tp)}"/>`;
     pos = bs.map((bd, b) => [X(bd.F), Y(hasGain(bd.type) ? bd.G : 0)]);
     pos.forEach(([x, y], b) => {
-      s += `<circle class="gpt${b === selBand ? " sel" : ""}" style="fill:${BAND_COL[b]}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${b === selBand ? 13 : 11}"/>` + text(x, y + 4, b + 1, "gpn", "middle");
+      s += `<rect class="gpt${b === selBand ? " sel" : ""}" x="${(x - 9).toFixed(1)}" y="${(y - 9).toFixed(1)}" width="18" height="18" rx="2"/>` + text(x, y + 4, b + 1, "gpn", "middle");
     });
     if (!on) s += text(PAD.l + 6, PAD.t + 14, "EQ off", "gv");
     return s;
@@ -538,7 +538,7 @@ function tabEq(i) {
   const types = EQ_TYPES.slice(0, maxType + 1).map((l, n) => [n, l]);
   B.forEach((a, b) => {
     const r = el("section", "grp band" + (b === selBand ? " sel" : ""));
-    const chip = el("button", "bn", String(b + 1)); chip.style.background = BAND_COL[b]; chip.setAttribute("aria-label", "Band " + (b + 1));
+    const chip = el("button", "bn", String(b + 1)); chip.setAttribute("aria-label", "Band " + (b + 1));
     chip.onclick = () => pick(b);
     const row = el("div", "row");
     row.append(chip, sel(a.type, types), K(a.f, "Freq", SC.freq, fHz, { stepReal: 0 }), K(a.g, "Gain", SC.eqg, fdB, { centerReal: 0, stepReal: 0.25 }),

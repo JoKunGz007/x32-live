@@ -99,3 +99,27 @@
   .fxret { height: 150px; }
   .geq { height: 200px; }
 }
+
+/* ---- M32-style look ---- */
+.fxcard { background: linear-gradient(#222, #151515); border: 1px solid #000; box-shadow: inset 0 0 0 1px #2e2e2e; border-radius: 3px; }
+.fxcard.ins { background: #181818; }
+.fxhead { background: #0c0c0c; border-radius: 2px; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
+.fxcard.ins .fxhead { background: #0c0c0c; }
+.fxnum { color: #fff; }
+.fxretcol { background: #101010; border: 1px solid #000; border-radius: 3px; }
+.fxbar { border-bottom: 1px solid #000; padding-bottom: 6px; }
+.fxtitle { text-transform: uppercase; letter-spacing: .06em; font-size: 14px; }
+/* slot selector: flat dark tabs */
+.fxnav { gap: 1px; background: #000; flex-wrap: wrap; }
+.fxnav button { border-radius: 0; border: 0; box-shadow: none; background: #1a1a1a; color: var(--dim); font-weight: 600; }
+.fxnav button.sel { background: #4a4a4a; border: 0; color: #fff; box-shadow: inset 0 2px 0 #7a7a7a; }
+.fxhs { background: #161616; border: 1px solid #8a8a8a; border-radius: 6px; }
+.fxhold { border-radius: 3px; }
+.fxknobs .knob, .fxenum { background: #161616; border: 1px solid #8a8a8a; border-radius: 6px; }
+.fxknobs .knob .kbg { stroke: #2e2e2e; }
+.fxlib { background: #161616; border: 1px solid #8a8a8a; border-radius: 6px; }
+.fxlib > summary { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
+.fxlibitem.sel { background: #4a4a4a; border-color: #000; }
+.fxliblist { background: #0c0c0c; }
+.fxdel { border-radius: 3px; }
+.geq { background-color: #000; border: 1px solid #555; border-radius: 2px; }

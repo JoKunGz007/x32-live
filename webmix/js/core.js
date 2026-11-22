@@ -296,13 +296,26 @@ export function showTab(id) {
   }
   renderTabs(); applyEditable();
 }
+// simple own line-art icons (24x24, stroke = currentColor), drawn for webmix
+const TAB_ICONS = {
+  home: '<path d="M3.5 11.5 12 4l8.5 7.5M6 10v10h4.5v-6h3v6H18V10"/>',
+  detail: '<path d="M6 3v18M12 3v18M18 3v18"/><rect x="3.5" y="14" width="5" height="3" fill="currentColor"/><rect x="9.5" y="6" width="5" height="3" fill="currentColor"/><rect x="15.5" y="11" width="5" height="3" fill="currentColor"/>',
+  fx: '<path d="M2.5 12h3l2.5-7 4 14 3-10 2 3h4.5"/>',
+  scenes: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/>',
+  meters: '<rect x="4" y="12" width="3.5" height="8" fill="currentColor"/><rect x="10.2" y="5" width="3.5" height="15" fill="currentColor"/><rect x="16.5" y="9" width="3.5" height="11" fill="currentColor"/>',
+  routing: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6h4l6 6M7 18h4l6-6"/>',
+  usb: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
+  other: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+};
 function renderTabs() {
   const bar = $("tabs"); bar.innerHTML = "";
   const vis = tabs.filter(allowed);
   bar.hidden = vis.length < 2;
   for (const t of vis) {
     const b = document.createElement("button");
-    b.textContent = t.label; b.className = current === t ? "sel" : "";
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (TAB_ICONS[t.id] || TAB_ICONS.other) + "</svg><span></span>";
+    b.lastChild.textContent = t.label; b.className = current === t ? "sel" : "";
+    b.title = t.label;
     b.onclick = () => showTab(t.id);
     bar.appendChild(b);
   }

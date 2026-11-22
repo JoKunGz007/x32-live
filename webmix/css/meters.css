@@ -36,3 +36,23 @@
   .mgr.one .mg { height: 100%; }
   .mg i { transform: scaleY(var(--v, 0)); transform-origin: center top; }
 }
+
+/* ---- M32-style look ---- */
+.mtabs { background: #121212; border-bottom: 1px solid #000; gap: 2px; }
+.mtabs button { text-transform: uppercase; letter-spacing: .05em; font-size: 12px; }
+.mtabs button.sel { background: var(--btn-sel); border-color: #000; color: #fff; box-shadow: inset 0 1px 0 #999; }
+.msec h3 { text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid #333; padding-bottom: 3px; }
+/* LED look: dark stripes over the lit bar, green -> yellow -> red */
+.mbar { background-color: #050505; border: 1px solid #1f1f1f; border-radius: 1px; background-image: none; container-type: size; }
+.mfill, .mcell.hot .mfill, .mcell.clip .mfill { background: linear-gradient(to right, #35d035 68%, #e6d21f 68%, #e6d21f 88%, #e0301f 88%);
+  background-size: 100cqw 100%; background-repeat: no-repeat; }
+.mbar::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(to right, #050505 0 1px, transparent 1px 3px); }
+.mpeak { background: #fff; z-index: 1; }
+.mg { background: #050505; border: 1px solid #1f1f1f; border-radius: 1px; }
+.mg i { background: #e6d21f; }
+@media (min-width: 700px) {
+  .mfill, .mcell.hot .mfill, .mcell.clip .mfill { background: linear-gradient(to top, #35d035 68%, #e6d21f 68%, #e6d21f 88%, #e0301f 88%);
+    background-size: 100% 100cqh; background-position: left bottom; background-repeat: no-repeat; }
+  .mbar::after { background: repeating-linear-gradient(to bottom, #050505 0 1px, transparent 1px 3px); }
+}

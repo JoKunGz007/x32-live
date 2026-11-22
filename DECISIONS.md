@@ -94,3 +94,9 @@ Decision: The user asked for every remaining feature. Added on top of D-009, all
 Rationale: the X32-Mix iPad app is gone; the user wants webmix to replace it fully. Addresses from the Maillot OSC doc 4.02 (FW 4.09 desk, so 4.03+ changes are not covered) and must be checked on the real desk.
 Evidence: `docs/x32-osc-reference.md`
 
+
+## D-011 — 2026-11-22 — webmix looks like M32-Mix (first pass)
+Status: accepted
+Decision: The user asked webmix to copy the look of the Midas M32-Mix iPad app first and tweak later. Look only, no feature or address changes: near-black background, bevelled grey buttons, top tab row with own line-art SVG icons, bank tiles with mini LED meters, left column (Sends on fader, MG1-6) at >= 768 px that folds into one row on phones, yellow/desk-colour scribble strips, blue/orange pan bar (not a true wedge), silver fader cap with a yellow line, LED meters, mute lit red, EQ as a blue filled curve on a black grid with numbered square markers, red-lit on/off buttons. No M32/Midas logo or artwork; the logo spot says "webmix".
+Rationale: the user knows the M32-Mix layout; matching it makes webmix familiar at a show.
+Evidence: App Store screenshots of M32-Mix (Home, Detail EQ, FX), viewed 2026-11-22; https://apps.apple.com/us/app/m32-mix/id881937732

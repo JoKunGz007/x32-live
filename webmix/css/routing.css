@@ -47,3 +47,15 @@
 .rlrow > .rlrefresh { flex: 0 0 auto; }
 .rldel { border-color: var(--mute); background: #2a1416; }
 .rlib button:disabled { opacity: .5; }
+
+/* ---- M32-style look ---- */
+.routing .rwarn { border-radius: 0; }
+.rsub { color: #ddd; border-bottom: 1px solid #333; padding-bottom: 3px; letter-spacing: .08em; }
+.rrow { background: #161616; border: 1px solid #000; box-shadow: inset 0 0 0 1px #2c2c2c; border-radius: 3px; }
+.rrow.pend { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.rtitle { text-transform: uppercase; letter-spacing: .05em; font-size: 11px; }
+.rnow { color: #fff; }
+.rhold { border-radius: 3px; }
+.rmsg, .routing .rlwarn { border-radius: 3px; }
+.rlrow > .rlname { background: #080808; border-radius: 3px; border-color: #444; }
+.rldel { background: linear-gradient(#5a2a2a, #331515); }

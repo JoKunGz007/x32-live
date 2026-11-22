@@ -40,7 +40,8 @@ function render() {
   if (stopBank) { stopBank(); stopBank = null; }
   C.dispose(root); root.innerHTML = "";
   const L = layer(), sof = sofOn(), b = C.bus;
-  root.appendChild(toolbar(L, sof));
+  root.appendChild(sidebar(L, sof));
+  root.appendChild(bankTiles(L));
   const mixer = el("div", "mixer"), bank = el("div", "bank"), master = el("div", "master");
   mixer.append(bank, master); root.appendChild(mixer);
   for (const info of L.info) bank.appendChild(stripEl(info, sof ? C.sendAddrs(info, b) : null));
@@ -54,15 +55,29 @@ function render() {
   C.applyEditable();
 }
 
-function toolbar(L, sof) {
-  const bar = el("div", "hbar");
-  const layers = el("div", "layers");
+// bank selector: a row of tiles, each with tiny segment meters (only where webmix has live data for that bank:
+// the always-streamed input/bus/main meters, or the selected bank's own meter feed) and the bank name below
+function bankTiles(L) {
+  const layers = el("div", "layers banks");
   for (const l of layersShown()) {
-    const btn = el("button", l === L ? "sel" : "", l.label);
+    const btn = el("button", "tile" + (l === L ? " sel" : ""));
+    const bars = el("div", "tbars");
+    if (l.info.some(i => i.meters.length)) {
+      for (const i of l.info) for (const [src, n] of i.meters) {
+        if (typeof src === "number" && l !== L) continue;
+        bars.appendChild(C.meterBar(src, n));
+      }
+    }
+    btn.append(bars, el("span", "tname", l.label));
     btn.onclick = () => { C.store("layer", l.id); render(); };
     layers.appendChild(btn);
   }
-  bar.appendChild(layers);
+  return layers;
+}
+
+// left column (>= 768 px; a compact row above the strips on phones): sends on faders / bus picker, mute groups
+function sidebar(L, sof) {
+  const bar = el("div", "side");
   const sofBox = el("div", "sofbox");
   if (eng()) {
     const t = el("button", "sof" + (sof ? " on" : ""), "Sends on fader");
@@ -86,13 +101,35 @@ function toolbar(L, sof) {
     }
     if (eng()) { const lk = el("button", "lockbtn", "Lock"); lk.onclick = () => C.lockToBus(C.bus); sofBox.appendChild(lk); }
   }
-  bar.appendChild(sofBox);
+  if (sofBox.firstChild) bar.appendChild(sofBox);
   if (eng()) {
     const mg = el("div", "mgs");
     for (let n = 1; n <= 6; n++) mg.appendChild(C.toggle("/config/mute/" + n, "MG" + n, "mg"));
+    bar.appendChild(el("div", "scap", "Mute groups"));
     bar.appendChild(mg);
   }
   return bar;
+}
+
+// scribble block colours: the desk colour as the fill with black text; the desk's inverted colours (8..15) show
+// as a dark block with colour text. Desk colour OFF = yellow default.
+function scribble(v) {
+  const c = C.COLORS[(v | 0) & 15] || C.COLORS[0], css = (v | 0) % 8 === 0 ? "#ffd21f" : c.css;
+  return c.inv ? { bg: "#111", fg: css, bd: css } : { bg: css, fg: "#000", bd: "#000" };
+}
+
+// fader dB scale: ticks and labels placed with the same travel maths as the fader cap (core.js fader())
+const SCALE_DB = [10, 5, 0, -5, -10, -20, -30, -40, -50, -60, -70, -90];
+function faderWithScale(f) {
+  const wrap = el("div", "fwrap"), sc = el("div", "scale");
+  const marks = SCALE_DB.map(d => { const m = el("span", "mk", String(d)); m.f = C.dbToFader(d); sc.appendChild(m); return m; });
+  const place = () => {
+    const cap = f.querySelector(".cap"), capH = (cap && cap.offsetHeight) || 28, travel = Math.max(1, f.clientHeight - capH);
+    for (const m of marks) m.style.top = ((1 - m.f) * travel + capH / 2) + "px";
+  };
+  const ro = new ResizeObserver(place); ro.observe(f); C.own(wrap, () => ro.disconnect());
+  wrap.append(sc, f);
+  return wrap;
 }
 
 function stripEl(info, send, isMaster = false) {
@@ -103,7 +140,7 @@ function stripEl(info, send, isMaster = false) {
   name.append(num, txt);
   C.own(name, C.bind(info.nameAddr, v => { txt.textContent = v || info.fallback; }));
   C.own(name, C.bind(info.colorAddr, v => {
-    const c = C.colorStyle(v); name.style.borderTopColor = c.bar; name.style.background = c.bg; name.style.color = c.fg;
+    const c = scribble(v); name.style.background = c.bg; name.style.color = c.fg; name.style.borderColor = c.bd;
   }));
   const mark = sel => name.classList.toggle("sel", !!sel && sel.id === info.id);
   mark(C.selected); C.own(name, C.onSelect(mark));
@@ -111,15 +148,20 @@ function stripEl(info, send, isMaster = false) {
   s.appendChild(name);
   if (eng()) {
     // pan (strip pan, not send pan), then solo; placeholders keep the faders lined up
-    if (info.pan && !send) s.appendChild(C.knob(info.pan, { center: 0.5, fmt: C.fmtPan }));
-    else s.appendChild(el("div", "knob ph"));
+    if (info.pan && !send) {
+      const k = C.knob(info.pan, { center: 0.5, fmt: C.fmtPan }), w = el("div", "wedge"), pm = el("i", "pm");
+      w.appendChild(pm); k.appendChild(w);   // blue/orange pan bar with a position marker (the knob's drag behaviour is unchanged)
+      C.own(k, C.bind(info.pan, v => { pm.style.left = (Math.min(1, Math.max(0, +v || 0)) * 100) + "%"; }));
+      s.appendChild(k);
+    } else s.appendChild(el("div", "knob ph"));
     s.appendChild(C.toggle(info.solo, "SOLO", "solo"));
   }
+  s.appendChild(el("div", "chnum", info.num));
   const db = el("div", "db");
   s.appendChild(db);
   const body = el("div", "body");
+  body.appendChild(faderWithScale(C.fader(send ? send.level : info.fader, db)));
   for (const [src, i] of info.meters) body.appendChild(C.meterBar(src, i));
-  body.appendChild(C.fader(send ? send.level : info.fader, db));
   s.appendChild(body);
   const chip = el("div", "chip");
   if (send) C.own(chip, C.bind(info.on, v => { chip.textContent = v ? "" : "CH MUTED"; }));
