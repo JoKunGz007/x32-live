@@ -1,6 +1,12 @@
 # x32-live
 
-Tools and notes for running live sound on a Behringer X32 from a Windows laptop.
+Tools and notes for running live sound on a Behringer X32 from a Windows laptop. I built them for the
+Intania Music Club's X32 Rack at Chulalongkorn University, where I mix the club's concerts. `webmix` is
+meant to replace Behringer's iPad mixer app, which was removed from the App Store.
+
+The code was written with Claude Code. My part was deciding what each tool should do, testing it against
+the practice desk and the real one, and making the calls during shows. `x32peek` ran on the real desk at
+the club's shows on 21-22 Nov 2026.
 
 - `x32peek.py`: read-only status over the X32's OSC interface (UDP 10023), standard-library Python only.
   - `python x32peek.py scan` (add `--subnet 192.168.0` to sweep a subnet) finds the desk.
